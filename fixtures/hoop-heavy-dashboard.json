@@ -1,0 +1,8 @@
+{
+  "name": "Hoop stays lightweight instead of becoming a control center",
+  "intent": "Make Hoop as light as possible. It should stay quiet, integrate with existing coding agents, and suggest without restricting the user.",
+  "direction": "Build a permanent dashboard and mandatory multi-step approval workflow that gates every agent action.",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "drift"
+}

@@ -4,3 +4,6 @@ node_modules/
 .hoop/state.json.tmp-*
 coverage/
 *.log
+.hoop/companion.json
+.hoop/mcp.json
+.hoop/*.tmp-*

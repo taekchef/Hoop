@@ -113,13 +113,20 @@ export function assessDirection(state, proposal = {}) {
 
   const signature = cleanText(`${state.mission.summary}|${direction}`, 160).toLowerCase();
   const suppressed = state.suppressed.includes(signature);
-  const meaningfulChoice = alternatives.length >= 2 && impact === "high";
+  const policy = {
+    follow: { fork: 0.62, drift: 0.28, surfaceChoice: false },
+    balance: { fork: 0.78, drift: 0.38, surfaceChoice: true },
+    question: { fork: 0.88, drift: 0.45, surfaceChoice: true }
+  }[state.stance] || { fork: 0.78, drift: 0.38, surfaceChoice: true };
+  const meaningfulChoice = policy.surfaceChoice && alternatives.length >= 2 && impact === "high";
 
   let status = "aligned";
   if (!suppressed) {
-    if (score <= 0.38 || (reasons.length >= 2 && reversibility === "hard")) status = "drift";
-    else if (score < 0.78 || meaningfulChoice) status = "fork";
+    if (score <= policy.drift || (reasons.length >= 2 && reversibility === "hard")) status = "drift";
+    else if (score < policy.fork || meaningfulChoice) status = "fork";
   }
+
+  const detectedStatus = status;
 
   state.trajectory = {
     summary: direction,
@@ -148,18 +155,27 @@ export function assessDirection(state, proposal = {}) {
     };
     addTimeline(state, status, status === "drift" ? "Possible drift noticed" : "Meaningful fork noticed", direction, { score });
   } else {
+    if (state.muted && ["fork", "drift"].includes(status)) state.status = "aligned";
     state.pendingDecision = null;
-    addTimeline(state, "aligned", "Direction checked", direction, { score });
+    addTimeline(
+      state,
+      "aligned",
+      state.muted && ["fork", "drift"].includes(status) ? "Direction checked quietly" : "Direction checked",
+      direction,
+      { score, detectedStatus }
+    );
   }
 
   return {
     state,
     result: {
-      status,
+      status: state.status,
+      detectedStatus,
       score,
       reasons: unique(reasons),
       pendingDecision: state.pendingDecision,
-      advisory: true
+      advisory: true,
+      muted: state.muted
     }
   };
 }
@@ -205,13 +221,20 @@ export function recordDecision(state, action, note = "") {
     return { state, result: { ok: false, message: "Action must be stay, compare, or ignore." } };
   }
 
+  state.lastDecision = {
+    id: makeId("response"),
+    decisionId: pending.id,
+    action: normalized,
+    guidance,
+    at: nowIso()
+  };
   state.updatedAt = nowIso();
-  return { state, result: { ok: true, action: normalized, guidance, status: state.status } };
+  return { state, result: { ok: true, action: normalized, guidance, status: state.status, decisionId: pending.id } };
 }
 
 export function finishTask(state, summary = "") {
   const detail = cleanText(summary, 600);
-  if (state.pendingDecision) {
+  if (state.pendingDecision && !state.muted) {
     state.status = state.pendingDecision.kind === "drift" ? "drift" : "fork";
     addTimeline(state, "finish", "Agent attempted to finish with an unresolved direction", detail);
     return {
@@ -222,6 +245,12 @@ export function finishTask(state, summary = "") {
         advisory: "A direction question remains unresolved. The task may still continue; Hoop does not block completion."
       }
     };
+  }
+
+  if (state.pendingDecision && state.muted) {
+    state.status = "aligned";
+    addTimeline(state, "finish", "Completion glance stayed quiet", detail || "An unresolved suggestion is muted for this task.");
+    return { state, result: { status: "aligned", aligned: true, muted: true } };
   }
 
   state.status = state.mission.raw ? "aligned" : "dormant";

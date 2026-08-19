@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDirection, decide, getState, reset, setIntent, setMuted, setStance } from "../src/core/service.mjs";
@@ -22,17 +23,34 @@ function print(value) {
   process.stdout.write(`${typeof value === "string" ? value : JSON.stringify(value, null, 2)}\n`);
 }
 
-function openBrowser(url) {
-  if (hasFlag(rest, "--no-open") || process.env.CI) return;
-  const commands = process.platform === "darwin"
-    ? [["open", [url]]]
-    : process.platform === "win32"
-      ? [["cmd", ["/c", "start", "", url]]]
-      : [["xdg-open", [url]]];
-  const [executable, spawnArgs] = commands[0];
+function launchDetached(executable, spawnArgs) {
   const child = spawn(executable, spawnArgs, { detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();
+}
+
+function openBrowser(url, options = {}) {
+  if (hasFlag(rest, "--no-open") || process.env.CI) return;
+
+  if (options.appMode && process.platform === "darwin") {
+    const browsers = [
+      ["Google Chrome", "/Applications/Google Chrome.app"],
+      ["Chromium", "/Applications/Chromium.app"],
+      ["Microsoft Edge", "/Applications/Microsoft Edge.app"]
+    ];
+    const browser = browsers.find(([, appPath]) => fs.existsSync(appPath));
+    if (browser) {
+      launchDetached("open", ["-na", browser[0], "--args", `--app=${url}`, "--window-size=448,760"]);
+      return;
+    }
+  }
+
+  const command = process.platform === "darwin"
+    ? ["open", [url]]
+    : process.platform === "win32"
+      ? ["cmd", ["/c", "start", "", url]]
+      : ["xdg-open", [url]];
+  launchDetached(command[0], command[1]);
 }
 
 function help() {
@@ -40,8 +58,9 @@ function help() {
 Hoop ${VERSION} — a lightweight direction layer for coding agents
 
 Usage:
-  hoop demo                         Start the visual companion and open it
-  hoop serve [--port 4317]          Start the local companion without demo copy
+  hoop overlay                      Start the lightweight Mini Hoop companion
+  hoop demo                         Start the full visual playground
+  hoop serve [--port 4317]          Start the local server without opening a window
   hoop intent "<your direction>"     Capture a task direction
   hoop check --direction "<path>"    Check an agent direction
   hoop decide stay|compare|ignore   Resolve the current direction card
@@ -49,13 +68,16 @@ Usage:
   hoop stance follow|balance|question
   hoop quiet | hoop unquiet         Mute or unmute the current task
   hoop install codex|claude|generic|all [--project .]
-  hoop uninstall codex|claude|all [--project .]
+  hoop uninstall codex|claude|generic|all [--project .]
   hoop doctor [--project .]         Inspect local integration files
   hoop reset                        Clear the current local state
   hoop mcp                          Run the stdio MCP server
   hoop hook --host codex|claude     Run one lifecycle hook from stdin
 
 First try:
+  npm run overlay
+
+Explore the full playground:
   npm run demo
 
 Then integrate into a project:
@@ -66,12 +88,15 @@ Then integrate into a project:
 async function runWeb(mode) {
   const port = Number(parseFlag(rest, "--port", process.env.HOOP_PORT || 4317));
   const host = String(parseFlag(rest, "--host", "127.0.0.1"));
-  const started = await startServer({ port, host, projectDir: projectDir() });
-  print(`\n  ◌ Hoop ${mode === "demo" ? "demo" : "companion"} is running\n`);
-  print(`  ${started.url}`);
+  const started = await startServer({ port, host, projectDir: projectDir(), surface: mode });
+  const pathName = mode === "overlay" ? "/overlay.html" : "/";
+  const url = `${started.url}${pathName}`;
+  const label = mode === "overlay" ? "Mini Hoop" : mode === "demo" ? "playground" : "companion";
+  print(`\n  ◌ ${label} is running\n`);
+  print(`  ${url}`);
   print(`  project: ${started.projectDir}`);
   print("  Press Ctrl+C to stop.\n");
-  if (mode === "demo") openBrowser(started.url);
+  if (["demo", "overlay"].includes(mode)) openBrowser(url, { appMode: mode === "overlay" });
   const shutdown = () => started.server.close(() => process.exit(0));
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
@@ -82,7 +107,7 @@ try {
     help();
   } else if (["version", "--version", "-v"].includes(command)) {
     print(VERSION);
-  } else if (command === "demo" || command === "serve") {
+  } else if (["overlay", "demo", "serve"].includes(command)) {
     await runWeb(command);
   } else if (command === "intent") {
     const prompt = rest.filter((part) => !part.startsWith("--") && part !== parseFlag(rest, "--project")).join(" ");

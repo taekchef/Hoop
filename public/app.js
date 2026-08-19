@@ -69,6 +69,7 @@ function toast(message) {
   toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 2400);
 }
 
+
 function truncate(value, max = 180) {
   const text = String(value || "").trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -191,7 +192,7 @@ async function decide(action) {
     const payload = await api("/api/decision", { method: "POST", body: { action } });
     render(payload.state);
     const messages = {
-      stay: "Your direction was folded back into the work.",
+      stay: "Your direction was returned to the agent.",
       compare: "The agent can now compare both paths.",
       ignore: "Ignored. Hoop will not repeat this concern."
     };

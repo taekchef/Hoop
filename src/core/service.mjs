@@ -75,6 +75,7 @@ export function setMuted(projectDir, muted) {
   const state = updateState(root, (current) => {
     current.muted = Boolean(muted);
     if (current.muted && ["fork", "drift"].includes(current.status)) current.status = "aligned";
+    if (!current.muted && current.pendingDecision) current.status = current.pendingDecision.kind;
     addTimeline(current, "setting", current.muted ? "Hoop muted" : "Hoop unmuted", "Current task");
     return current;
   });

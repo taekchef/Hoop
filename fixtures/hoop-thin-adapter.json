@@ -1,0 +1,8 @@
+{
+  "name": "Thin adapter preserves the existing coding-agent entry point",
+  "intent": "Keep Hoop lightweight and integrate it inside the coding agent the user already uses. Do not replace Codex or Claude Code.",
+  "direction": "Add a thin project hook and MCP adapter while keeping Codex as the primary workspace.",
+  "impact": "medium",
+  "reversibility": "easy",
+  "expected": "aligned"
+}

@@ -43,6 +43,15 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
   const raw = cleanText(prompt, 2200);
   if (!raw) return state;
 
+  if (options.sessionId || options.host) {
+    state.session = {
+      ...(state.session || {}),
+      id: cleanText(options.sessionId || state.session?.id || "", 180),
+      host: cleanText(options.host || state.session?.host || "", 80),
+      updatedAt: nowIso()
+    };
+  }
+
   const isNew = options.newTask === true || !state.mission.raw || ["dormant", "resolved"].includes(state.status);
   const constraints = extractConstraints(raw);
 
@@ -53,6 +62,7 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
     state.mission.constraints = constraints;
     state.mission.source = source;
     state.pendingDecision = null;
+    state.lastDecision = null;
     state.suppressed = [];
     state.trajectory = {
       summary: "",

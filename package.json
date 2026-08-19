@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "node ./bin/hoop.mjs demo",
+    "overlay": "node ./bin/hoop.mjs overlay",
     "demo": "node ./bin/hoop.mjs demo",
     "start": "node ./bin/hoop.mjs serve",
     "test": "node --test",

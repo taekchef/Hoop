@@ -37,9 +37,9 @@ function writeJson(file, value) {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
-function hookCommand(host) {
+function hookCommand(host, projectDir) {
   const { nodePath, binPath } = runtimePaths();
-  return `${quoteShell(nodePath)} ${quoteShell(binPath)} hook --host ${host}`;
+  return `${quoteShell(nodePath)} ${quoteShell(binPath)} hook --host ${host} --project ${quoteShell(projectDir)}`;
 }
 
 function addCommandHook(settings, event, command, timeout = 2) {
@@ -56,7 +56,10 @@ function removeHoopHooks(settings) {
     const filteredGroups = (groups || [])
       .map((group) => ({
         ...group,
-        hooks: (group.hooks || []).filter((hook) => !String(hook.command || "").includes("hoop.mjs hook --host"))
+        hooks: (group.hooks || []).filter((hook) => {
+          const command = String(hook.command || "");
+          return !/hoop\.mjs(?:['"])?\s+hook\s+--host\b/.test(command);
+        })
       }))
       .filter((group) => group.hooks.length > 0);
     if (filteredGroups.length) settings.hooks[event] = filteredGroups;
@@ -76,12 +79,33 @@ function tomlString(value) {
   return JSON.stringify(String(value));
 }
 
+function isHoopMcpDefinition(definition) {
+  if (!definition || typeof definition !== "object") return false;
+  const args = Array.isArray(definition.args) ? definition.args.map(String) : [];
+  return args.includes("mcp") && args.some((value) => /(?:^|[\\/])bin[\\/]hoop\.mjs$/.test(value));
+}
+
+function chooseJsonMcpKey(servers) {
+  const candidates = ["hoop", "hoop-agent-loop", "hoop-agent-loop-2"];
+  for (const key of candidates) {
+    if (!servers[key] || isHoopMcpDefinition(servers[key])) return key;
+  }
+  throw new Error("Cannot install Hoop: MCP server names hoop, hoop-agent-loop, and hoop-agent-loop-2 are already in use.");
+}
+
+function chooseTomlMcpKey(text) {
+  const occupied = new Set(
+    [...String(text).matchAll(/^\s*\[mcp_servers\.([A-Za-z0-9_-]+)\]\s*$/gm)].map((match) => match[1])
+  );
+  return ["hoop", "hoop_agent_loop", "hoop_agent_loop_2"].find((key) => !occupied.has(key));
+}
+
 function installCodex(projectDir) {
   const changes = [];
   const hooksFile = path.join(projectDir, ".codex", "hooks.json");
   backup(hooksFile);
   const hooks = readJson(hooksFile);
-  const command = hookCommand("codex");
+  const command = hookCommand("codex", projectDir);
   addCommandHook(hooks, "UserPromptSubmit", command, 2);
   addCommandHook(hooks, "Stop", command, 3);
   writeJson(hooksFile, hooks);
@@ -92,19 +116,18 @@ function installCodex(projectDir) {
   const existing = fs.existsSync(configFile) ? fs.readFileSync(configFile, "utf8") : "";
   const withoutOld = removeMarkedToml(existing);
   const { nodePath, binPath } = runtimePaths();
-  let next = withoutOld;
-  if (!/^\s*\[mcp_servers\.hoop\]\s*$/m.test(withoutOld)) {
-    const block = [
-      HOOP_MARKER_START,
-      "[mcp_servers.hoop]",
-      `command = ${tomlString(nodePath)}`,
-      `args = [${tomlString(binPath)}, \"mcp\"]`,
-      "startup_timeout_sec = 5",
-      "tool_timeout_sec = 10",
-      HOOP_MARKER_END
-    ].join("\n");
-    next = `${withoutOld}${withoutOld.trim() ? "\n\n" : ""}${block}\n`;
-  }
+  const mcpKey = chooseTomlMcpKey(withoutOld);
+  if (!mcpKey) throw new Error("Cannot install Hoop: no available Codex MCP server name.");
+  const block = [
+    HOOP_MARKER_START,
+    `[mcp_servers.${mcpKey}]`,
+    `command = ${tomlString(nodePath)}`,
+    `args = [${tomlString(binPath)}, "mcp", "--project", ${tomlString(projectDir)}]`,
+    "startup_timeout_sec = 5",
+    "tool_timeout_sec = 180",
+    HOOP_MARKER_END
+  ].join("\n");
+  const next = `${withoutOld}${withoutOld.trim() ? "\n\n" : ""}${block}\n`;
   ensureParent(configFile);
   fs.writeFileSync(configFile, next, "utf8");
   changes.push(path.relative(projectDir, configFile));
@@ -116,7 +139,7 @@ function installClaude(projectDir) {
   const settingsFile = path.join(projectDir, ".claude", "settings.json");
   backup(settingsFile);
   const settings = readJson(settingsFile);
-  const command = hookCommand("claude");
+  const command = hookCommand("claude", projectDir);
   addCommandHook(settings, "UserPromptSubmit", command, 2);
   addCommandHook(settings, "Stop", command, 3);
   writeJson(settingsFile, settings);
@@ -126,11 +149,12 @@ function installClaude(projectDir) {
   backup(mcpFile);
   const mcp = readJson(mcpFile);
   mcp.mcpServers ||= {};
+  const mcpKey = chooseJsonMcpKey(mcp.mcpServers);
   const { nodePath, binPath } = runtimePaths();
-  mcp.mcpServers.hoop = {
+  mcp.mcpServers[mcpKey] = {
     type: "stdio",
     command: nodePath,
-    args: [binPath, "mcp"]
+    args: [binPath, "mcp", "--project", projectDir]
   };
   writeJson(mcpFile, mcp);
   changes.push(path.relative(projectDir, mcpFile));
@@ -144,7 +168,7 @@ function installGeneric(projectDir) {
     name: "hoop",
     transport: "stdio",
     command: nodePath,
-    args: [binPath, "mcp"],
+    args: [binPath, "mcp", "--project", projectDir],
     note: "Copy this stdio MCP definition into any MCP-compatible coding agent."
   });
   return [path.relative(projectDir, file)];
@@ -167,6 +191,13 @@ function uninstallCodex(projectDir) {
   return changes;
 }
 
+function uninstallGeneric(projectDir) {
+  const file = path.join(projectDir, ".hoop", "mcp.json");
+  if (!fs.existsSync(file)) return [];
+  fs.rmSync(file, { force: true });
+  return [path.relative(projectDir, file)];
+}
+
 function uninstallClaude(projectDir) {
   const changes = [];
   const settingsFile = path.join(projectDir, ".claude", "settings.json");
@@ -178,7 +209,9 @@ function uninstallClaude(projectDir) {
   const mcpFile = path.join(projectDir, ".mcp.json");
   if (fs.existsSync(mcpFile)) {
     const mcp = readJson(mcpFile);
-    if (mcp.mcpServers?.hoop) delete mcp.mcpServers.hoop;
+    for (const [key, definition] of Object.entries(mcp.mcpServers || {})) {
+      if (isHoopMcpDefinition(definition)) delete mcp.mcpServers[key];
+    }
     if (mcp.mcpServers && !Object.keys(mcp.mcpServers).length) delete mcp.mcpServers;
     writeJson(mcpFile, mcp);
     changes.push(path.relative(projectDir, mcpFile));
@@ -200,8 +233,9 @@ export function uninstall(host, projectDir = process.cwd()) {
   const root = path.resolve(projectDir);
   if (host === "codex") return uninstallCodex(root);
   if (host === "claude") return uninstallClaude(root);
-  if (host === "all") return [...uninstallCodex(root), ...uninstallClaude(root)];
-  throw new Error(`Unsupported uninstaller: ${host}. Use codex, claude, or all.`);
+  if (host === "generic") return uninstallGeneric(root);
+  if (host === "all") return [...uninstallCodex(root), ...uninstallClaude(root), ...uninstallGeneric(root)];
+  throw new Error(`Unsupported uninstaller: ${host}. Use codex, claude, generic, or all.`);
 }
 
 export function doctor(projectDir = process.cwd()) {
@@ -211,11 +245,14 @@ export function doctor(projectDir = process.cwd()) {
     node: process.version,
     codex: {
       hooks: fs.existsSync(path.join(root, ".codex", "hooks.json")),
-      mcp: fs.existsSync(path.join(root, ".codex", "config.toml")) && fs.readFileSync(path.join(root, ".codex", "config.toml"), "utf8").includes("mcp_servers.hoop")
+      mcp: fs.existsSync(path.join(root, ".codex", "config.toml")) && fs.readFileSync(path.join(root, ".codex", "config.toml"), "utf8").includes(HOOP_MARKER_START)
     },
     claude: {
       hooks: fs.existsSync(path.join(root, ".claude", "settings.json")) && fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8").includes("hoop.mjs hook --host claude"),
-      mcp: fs.existsSync(path.join(root, ".mcp.json")) && fs.readFileSync(path.join(root, ".mcp.json"), "utf8").includes('"hoop"')
+      mcp: fs.existsSync(path.join(root, ".mcp.json")) && Object.values(readJson(path.join(root, ".mcp.json")).mcpServers || {}).some(isHoopMcpDefinition)
+    },
+    generic: {
+      mcp: fs.existsSync(path.join(root, ".hoop", "mcp.json"))
     },
     state: fs.existsSync(path.join(root, ".hoop", "state.json"))
   };

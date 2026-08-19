@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090a0f" />
+    <title>Mini Hoop</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/overlay.css" />
+  </head>
+  <body>
+    <div class="aurora aurora-one"></div>
+    <div class="aurora aurora-two"></div>
+
+    <main class="mini-shell" aria-label="Mini Hoop direction companion">
+      <header class="mini-topbar">
+        <div class="mini-brand">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <circle class="mark-track" cx="20" cy="20" r="13"></circle>
+            <path class="mark-human" d="M 8.6 24.8 A 13 13 0 1 1 29.4 29.4"></path>
+            <path class="mark-agent" d="M 29.7 10.5 A 11.2 11.2 0 1 1 10.2 13.4"></path>
+          </svg>
+          <div>
+            <strong>Hoop</strong>
+            <span>direction companion</span>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <span class="local-state" id="connection"><i></i>local</span>
+          <button class="round-button" id="openFull" title="Open the full playground" aria-label="Open the full playground">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v14h14v-3M12 5h7v7M19 5l-9 9"></path></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="visual-stage" id="visualStage">
+        <div class="halo halo-one"></div>
+        <div class="halo halo-two"></div>
+
+        <div class="ring-wrap" id="ringWrap" data-state="dormant">
+          <svg class="direction-ring" viewBox="0 0 240 240" role="img" aria-labelledby="miniRingTitle miniRingDesc">
+            <title id="miniRingTitle">Human and agent direction</title>
+            <desc id="miniRingDesc">Two arcs move together when aligned and separate when a meaningful fork appears.</desc>
+            <defs>
+              <linearGradient id="miniHuman" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ff9bcf"></stop>
+                <stop offset="0.5" stop-color="#b98aff"></stop>
+                <stop offset="1" stop-color="#7f74ff"></stop>
+              </linearGradient>
+              <linearGradient id="miniAgent" x1="1" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#66ecff"></stop>
+                <stop offset="0.5" stop-color="#6caeff"></stop>
+                <stop offset="1" stop-color="#a080ff"></stop>
+              </linearGradient>
+              <linearGradient id="miniResolve" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#91ffd8"></stop>
+                <stop offset="1" stop-color="#5edcff"></stop>
+              </linearGradient>
+              <filter id="miniGlow" x="-70%" y="-70%" width="240%" height="240%">
+                <feGaussianBlur stdDeviation="4" result="blur"></feGaussianBlur>
+                <feMerge><feMergeNode in="blur"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
+              </filter>
+            </defs>
+            <circle class="ring-track outer" cx="120" cy="120" r="78"></circle>
+            <circle class="ring-track inner" cx="120" cy="120" r="62"></circle>
+            <circle class="arc human" cx="120" cy="120" r="78"></circle>
+            <circle class="arc agent" cx="120" cy="120" r="62"></circle>
+            <circle class="center-bloom" cx="120" cy="120" r="38"></circle>
+          </svg>
+
+          <div class="ring-copy">
+            <i></i>
+            <strong id="stateLabel">Dormant</strong>
+            <span id="stateCaption">Waiting quietly</span>
+          </div>
+        </div>
+
+        <div class="path-map" id="pathMap" data-state="dormant" aria-hidden="true">
+          <svg viewBox="0 0 360 96">
+            <defs>
+              <linearGradient id="humanPath" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff9bcf"></stop><stop offset="1" stop-color="#aa82ff"></stop>
+              </linearGradient>
+              <linearGradient id="agentPath" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#6caeff"></stop><stop offset="1" stop-color="#65e7ff"></stop>
+              </linearGradient>
+            </defs>
+            <path class="path human-path" d="M24 48 C108 48 126 48 180 48 S276 48 336 48"></path>
+            <path class="path agent-path" d="M24 48 C108 48 126 48 180 48 S276 48 336 48"></path>
+            <circle class="path-dot human-dot" cx="24" cy="48" r="4"></circle>
+            <circle class="path-dot agent-dot" cx="24" cy="48" r="4"></circle>
+            <circle class="path-end human-end" cx="336" cy="48" r="4"></circle>
+            <circle class="path-end agent-end" cx="336" cy="48" r="4"></circle>
+          </svg>
+          <span class="path-label you">YOU</span>
+          <span class="path-label agent-label">AGENT</span>
+        </div>
+      </section>
+
+      <section class="quiet-copy" id="quietCopy">
+        <strong id="statusSentence">Nothing needs your attention.</strong>
+        <span>Hoop stays out of the way while the directions move together.</span>
+      </section>
+
+      <section class="direction-card" id="directionCard" hidden aria-live="polite">
+        <div class="card-kicker">
+          <div><span class="spark"></span><span>one direction worth noticing</span></div>
+          <button id="cardClose" aria-label="Ignore this suggestion">×</button>
+        </div>
+        <h1 id="decisionTitle">A different direction is forming</h1>
+
+        <div class="direction-pair">
+          <article class="direction human-direction">
+            <span>YOU</span>
+            <p id="humanDirection">Keep the existing direction.</p>
+          </article>
+          <div class="split-mark"><i></i><i></i></div>
+          <article class="direction agent-direction">
+            <span>AGENT</span>
+            <p id="agentDirection">A different implementation is forming.</p>
+          </article>
+        </div>
+
+        <p class="reason" id="decisionReason"></p>
+
+        <div class="actions">
+          <button class="primary" data-decision="stay"><kbd>1</kbd><span>Stay with mine</span></button>
+          <button data-decision="compare"><kbd>2</kbd><span>Compare</span></button>
+          <button class="ghost" data-decision="ignore"><kbd>3</kbd><span>Let it go</span></button>
+        </div>
+      </section>
+
+      <section class="mini-context" id="miniContext">
+        <button class="context-toggle" id="contextToggle" aria-expanded="false">
+          <span><i id="contextDot"></i><strong id="contextTitle">No active mission</strong></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"></path></svg>
+        </button>
+        <div class="context-body" id="contextBody" hidden>
+          <div><span>Human direction</span><p id="missionText">No direction captured yet.</p></div>
+          <div><span>Agent trajectory</span><p id="trajectoryText">Waiting quietly.</p></div>
+          <div class="context-footer">
+            <span id="alignmentText">alignment —</span>
+            <button id="muteButton">quiet for this task</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="mini-footer">
+        <button class="sample-button" id="sampleButton"><span>Try the sample fork</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 7 8 5-8 5V7Z"></path></svg></button>
+        <span class="advisory">suggests, never blocks</span>
+      </footer>
+
+      <div class="toast" id="toast" role="status"></div>
+    </main>
+
+    <script type="module" src="/overlay.js"></script>
+  </body>
+</html>

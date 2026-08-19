@@ -16,4 +16,4 @@ if [ "$MAJOR" -lt 20 ]; then
   exit 1
 fi
 
-exec node ./bin/hoop.mjs demo
+exec node ./bin/hoop.mjs overlay

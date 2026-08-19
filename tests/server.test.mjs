@@ -17,6 +17,13 @@ test("HTTP companion serves UI and processes a full fork", async (t) => {
   const html = await fetch(base).then((response) => response.text());
   assert.match(html, /Stay in the work/);
 
+  const overlay = await fetch(`${base}/overlay.html`).then((response) => response.text());
+  assert.match(overlay, /Mini Hoop direction companion/);
+  assert.match(overlay, /Try the sample fork/);
+
+  const manifest = await fetch(`${base}/manifest.webmanifest`);
+  assert.match(manifest.headers.get("content-type") || "", /application\/manifest\+json/);
+
   await fetch(`${base}/api/intent`, {
     method: "POST",
     headers: { "content-type": "application/json" },

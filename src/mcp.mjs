@@ -1,3 +1,4 @@
+import { getCompanion } from "./core/companion.mjs";
 import { checkDirection, decide, finish, getState, setIntent } from "./core/service.mjs";
 import { resolveProjectDir } from "./core/storage.mjs";
 
@@ -50,6 +51,20 @@ const tools = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   },
   {
+    name: "hoop_await_decision",
+    title: "Wait for a Mini Hoop decision",
+    description: "Wait briefly for the human to answer the current direction card in the visual companion. Use only after hoop_check_direction returns human_attention_needed and visual_companion_available.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        decision_id: { type: "string", description: "The decision_id returned by hoop_check_direction." },
+        timeout_seconds: { type: "number", minimum: 1, maximum: 300, description: "How long to wait before falling back to an inline question. Defaults to 90 seconds." }
+      },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
     name: "hoop_record_decision",
     title: "Record a human decision",
     description: "Record how the human resolved Hoop's current direction card: stay, compare, or ignore.",
@@ -96,11 +111,57 @@ function compactState(state) {
     project_rules: state.memory.rules.map((rule) => rule.text),
     agent_trajectory: state.trajectory.summary,
     alignment: state.alignment,
-    pending_decision: state.pendingDecision
+    pending_decision: state.pendingDecision,
+    last_decision: state.lastDecision
   };
 }
 
-function handleTool(name, args, projectDir) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function awaitDecision(projectDir, args = {}) {
+  const initial = getState(projectDir);
+  const decisionId = String(args.decision_id || initial.pendingDecision?.id || "");
+  if (!decisionId) {
+    return { ok: false, status: "no_pending_decision", instruction: "There is no direction card to wait for." };
+  }
+
+  const timeoutSeconds = Math.min(300, Math.max(1, Number(args.timeout_seconds) || 90));
+  const deadline = Date.now() + timeoutSeconds * 1000;
+
+  while (Date.now() < deadline) {
+    const state = getState(projectDir);
+    if (state.lastDecision?.decisionId === decisionId) {
+      return {
+        ok: true,
+        status: "decided",
+        decision_id: decisionId,
+        action: state.lastDecision.action,
+        guidance: state.lastDecision.guidance,
+        instruction: "Apply this human decision in the current coding-agent session, then continue normally."
+      };
+    }
+    if (state.pendingDecision && state.pendingDecision.id !== decisionId) {
+      return {
+        ok: false,
+        status: "superseded",
+        decision_id: decisionId,
+        instruction: "A newer Hoop direction card replaced this one. Read hoop_get_state before continuing."
+      };
+    }
+    await sleep(200);
+  }
+
+  return {
+    ok: false,
+    status: "timeout",
+    decision_id: decisionId,
+    instruction: "The visual companion did not receive an answer in time. Surface the same concise choice inside the current coding-agent interface instead."
+  };
+}
+
+async function handleTool(name, args, projectDir) {
   if (name === "hoop_get_state") {
     return textResult(compactState(getState(projectDir)));
   }
@@ -116,13 +177,23 @@ function handleTool(name, args, projectDir) {
       reversibility: args.reversibility,
       alternatives: args.alternatives
     });
+    const humanAttentionNeeded = ["fork", "drift"].includes(payload.result.status) && !payload.state.muted;
+    const companion = getCompanion(projectDir);
+    const decisionId = payload.state.pendingDecision?.id || null;
     return textResult({
       ...payload.result,
-      human_attention_needed: ["fork", "drift"].includes(payload.result.status) && !payload.state.muted,
-      instruction: payload.result.status === "aligned"
+      decision_id: decisionId,
+      human_attention_needed: humanAttentionNeeded,
+      visual_companion_available: Boolean(companion),
+      instruction: !humanAttentionNeeded
         ? "Continue normally. Do not mention Hoop to the user."
-        : "Surface the concise choice to the user without blocking unrelated work."
+        : companion
+          ? "Call hoop_await_decision with this decision_id. The human can answer in Mini Hoop; if waiting times out, surface the same choice inline."
+          : "Surface the concise choice inside the current coding-agent interface, then call hoop_record_decision with the human's answer."
     });
+  }
+  if (name === "hoop_await_decision") {
+    return textResult(await awaitDecision(projectDir, args));
   }
   if (name === "hoop_record_decision") {
     const payload = decide(projectDir, args.action, args.note);
@@ -149,53 +220,58 @@ export async function runMcpServer(options = {}) {
   let buffer = "";
 
   process.stdin.setEncoding("utf8");
+
+  const processLine = async (line) => {
+    let request;
+    try {
+      request = JSON.parse(line);
+    } catch (error) {
+      send(errorResponse(null, -32700, "Parse error", error.message));
+      return;
+    }
+
+    const id = request.id;
+    const method = request.method;
+    try {
+      if (method === "initialize") {
+        initialized = true;
+        send({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            protocolVersion: request.params?.protocolVersion || DEFAULT_PROTOCOL_VERSION,
+            capabilities: { tools: { listChanged: false } },
+            serverInfo: SERVER_INFO,
+            instructions: "Hoop is advisory. Use hoop_check_direction only for meaningful forks, not routine actions."
+          }
+        });
+      } else if (method === "notifications/initialized" || method === "notifications/cancelled") {
+        // Notifications do not receive a response.
+      } else if (method === "ping") {
+        send({ jsonrpc: "2.0", id, result: {} });
+      } else if (method === "tools/list") {
+        if (!initialized) throw new Error("MCP server has not been initialized.");
+        send({ jsonrpc: "2.0", id, result: { tools } });
+      } else if (method === "tools/call") {
+        if (!initialized) throw new Error("MCP server has not been initialized.");
+        const result = await handleTool(request.params?.name, request.params?.arguments || {}, projectDir);
+        send({ jsonrpc: "2.0", id, result });
+      } else if (id !== undefined) {
+        send(errorResponse(id, -32601, `Method not found: ${method}`));
+      }
+    } catch (error) {
+      if (id !== undefined) send(errorResponse(id, -32603, error.message));
+      else console.error(`[hoop:mcp] ${error.stack || error.message}`);
+    }
+  };
+
   process.stdin.on("data", (chunk) => {
     buffer += chunk;
     const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() || "";
     for (const line of lines) {
       if (!line.trim()) continue;
-      let request;
-      try {
-        request = JSON.parse(line);
-      } catch (error) {
-        send(errorResponse(null, -32700, "Parse error", error.message));
-        continue;
-      }
-
-      const id = request.id;
-      const method = request.method;
-      try {
-        if (method === "initialize") {
-          initialized = true;
-          send({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              protocolVersion: request.params?.protocolVersion || DEFAULT_PROTOCOL_VERSION,
-              capabilities: { tools: { listChanged: false } },
-              serverInfo: SERVER_INFO,
-              instructions: "Hoop is advisory. Use hoop_check_direction only for meaningful forks, not routine actions."
-            }
-          });
-        } else if (method === "notifications/initialized" || method === "notifications/cancelled") {
-          // Notifications do not receive a response.
-        } else if (method === "ping") {
-          send({ jsonrpc: "2.0", id, result: {} });
-        } else if (method === "tools/list") {
-          if (!initialized) throw new Error("MCP server has not been initialized.");
-          send({ jsonrpc: "2.0", id, result: { tools } });
-        } else if (method === "tools/call") {
-          if (!initialized) throw new Error("MCP server has not been initialized.");
-          const result = handleTool(request.params?.name, request.params?.arguments || {}, projectDir);
-          send({ jsonrpc: "2.0", id, result });
-        } else if (id !== undefined) {
-          send(errorResponse(id, -32601, `Method not found: ${method}`));
-        }
-      } catch (error) {
-        if (id !== undefined) send(errorResponse(id, -32603, error.message));
-        else console.error(`[hoop:mcp] ${error.stack || error.message}`);
-      }
+      void processLine(line);
     }
   });
 

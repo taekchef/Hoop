@@ -28,10 +28,11 @@ user prompt
   → compact mission
   → agent works normally
   → agent calls hoop_check_direction for a meaningful fork
-  → deterministic core returns aligned / fork / drift
-  → optional visual card
-  → stay / compare / ignore
-  → concise steering guidance and optional retained rule
+  → deterministic core returns aligned / fork / drift + decision_id
+  → optional Mini Hoop card appears through the local cross-process bridge
+  → the agent calls hoop_await_decision while the human chooses stay / compare / ignore
+  → the click returns concise steering guidance to the same agent session
+  → optional retained rule
 ```
 
 ## Commands
@@ -39,7 +40,8 @@ user prompt
 ```bash
 npm test
 npm run check
-npm run demo
+npm run replay
+npm run overlay
 node bin/hoop.mjs doctor --project .
 ```
 
@@ -51,11 +53,12 @@ All tests must pass before handoff.
 - `src/core/direction.mjs`: advisory comparison and human decision handling.
 - `src/core/state.mjs`: stable state shape and timeline.
 - `src/core/storage.mjs`: atomic local persistence.
-- `src/core/service.mjs`: public core operations and state events.
+- `src/core/service.mjs`: public core operations and in-process state events.
+- `src/core/companion.mjs`: short-lived visual companion heartbeat shared across processes.
 - `src/mcp.mjs`: portable MCP transport. Do not place product logic here.
 - `src/hooks.mjs`: host lifecycle translation. Must fail open.
 - `src/integrations/install.mjs`: reversible file mutation. Preserve existing settings.
-- `src/server.mjs`: local UI API and SSE.
+- `src/server.mjs`: local UI API, state-file watcher, and SSE bridge.
 - `public/`: visual client. It must remain usable without a framework build.
 
 ## Next best tasks
@@ -68,7 +71,7 @@ Work in this order unless evidence suggests otherwise:
 4. Build a first native Pi adapter because Pi exposes rich extension events and UI.
 5. Add a verified Kimi plugin package around the shared MCP server.
 6. Add an optional fast semantic analyzer behind an explicit configuration flag.
-7. Build a tiny macOS menu-bar/overlay client only after the browser interaction has proven useful.
+7. Validate whether Mini Hoop deserves a native macOS menu-bar client after repeated browser-companion dogfooding.
 
 ## Semantic analyzer boundary
 

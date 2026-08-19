@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assessDirection, recordDecision } from "../src/core/direction.mjs";
+import { assessDirection, finishTask, recordDecision } from "../src/core/direction.mjs";
 import { captureIntent } from "../src/core/mission.mjs";
 import { defaultState } from "../src/core/state.mjs";
 
@@ -62,4 +62,36 @@ test("ignore suppresses the same concern without saving memory", () => {
     reversibility: "hard"
   });
   assert.equal(repeated.result.status, "aligned");
+});
+
+test("quiet mode suppresses new direction cards and completion warnings", () => {
+  const state = excerptState();
+  state.muted = true;
+  const assessed = assessDirection(state, {
+    direction: "Build a separate dedicated excerpt subsystem.",
+    impact: "high",
+    reversibility: "hard"
+  });
+  assert.equal(assessed.result.detectedStatus, "fork");
+  assert.equal(assessed.result.status, "aligned");
+  assert.equal(assessed.state.pendingDecision, null);
+  const finished = finishTask(assessed.state, "Implemented the feature.");
+  assert.equal(finished.result.aligned, true);
+  assert.equal(finished.result.muted, undefined);
+});
+
+test("stance changes how readily Hoop questions a high-impact alternative", () => {
+  const proposal = {
+    direction: "Introduce a compact event journal and a new visual comparison view.",
+    impact: "high",
+    reversibility: "moderate",
+    alternatives: ["Keep the existing flow", "Add the comparison view"]
+  };
+  const following = excerptState();
+  following.stance = "follow";
+  assert.equal(assessDirection(following, proposal).result.status, "aligned");
+
+  const questioning = excerptState();
+  questioning.stance = "question";
+  assert.equal(assessDirection(questioning, proposal).result.status, "fork");
 });

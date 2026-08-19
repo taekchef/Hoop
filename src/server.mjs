@@ -12,7 +12,8 @@ import {
   setMuted,
   setStance
 } from "./core/service.mjs";
-import { resolveProjectDir } from "./core/storage.mjs";
+import { clearCompanion, writeCompanion } from "./core/companion.mjs";
+import { resolveProjectDir, statePath } from "./core/storage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, "../public");
@@ -23,7 +24,8 @@ const mimeTypes = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".json": "application/json; charset=utf-8"
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8"
 };
 
 function sendJson(response, status, value) {
@@ -76,13 +78,33 @@ function serveStatic(response, pathname) {
 export function createHoopServer(options = {}) {
   const projectDir = resolveProjectDir(options.projectDir);
   const clients = new Set();
+  const watchedStateFile = statePath(projectDir);
+  let lastBroadcast = "";
 
-  const onState = (state) => {
-    if (state.project.root !== projectDir) return;
+  const broadcast = (state) => {
+    const signature = JSON.stringify([
+      state.updatedAt,
+      state.status,
+      state.pendingDecision?.id || "",
+      state.lastDecision?.id || "",
+      state.muted
+    ]);
+    if (signature === lastBroadcast) return;
+    lastBroadcast = signature;
     const payload = `data: ${JSON.stringify(state)}\n\n`;
     for (const client of clients) client.write(payload);
   };
+
+  const onState = (state) => {
+    if (state.project.root !== projectDir) return;
+    broadcast(state);
+  };
   events.on("state", onState);
+
+  fs.watchFile(watchedStateFile, { interval: 200 }, (current, previous) => {
+    if (current.mtimeMs === previous.mtimeMs && current.size === previous.size) return;
+    broadcast(getState(projectDir));
+  });
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url || "/", "http://127.0.0.1");
@@ -144,6 +166,7 @@ export function createHoopServer(options = {}) {
 
   server.on("close", () => {
     events.off("state", onState);
+    fs.unwatchFile(watchedStateFile);
     for (const client of clients) client.end();
     clients.clear();
   });
@@ -161,5 +184,13 @@ export async function startServer(options = {}) {
   });
   const address = server.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
-  return { server, projectDir, host, port: actualPort, url: `http://${host}:${actualPort}` };
+  const url = `http://${host}:${actualPort}`;
+  writeCompanion(projectDir, { url, surface: options.surface || "overlay" });
+  const heartbeat = setInterval(() => writeCompanion(projectDir, { url, surface: options.surface || "overlay" }), 5_000);
+  heartbeat.unref?.();
+  server.once("close", () => {
+    clearInterval(heartbeat);
+    clearCompanion(projectDir);
+  });
+  return { server, projectDir, host, port: actualPort, url };
 }

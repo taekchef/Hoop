@@ -50,6 +50,7 @@ test("stdio MCP server initializes, lists tools, and checks a direction", async 
 
   assert.equal(output.find((item) => item.id === 1).result.serverInfo.name, "hoop");
   assert.ok(output.find((item) => item.id === 2).result.tools.some((tool) => tool.name === "hoop_check_direction"));
+  assert.ok(output.find((item) => item.id === 2).result.tools.some((tool) => tool.name === "hoop_await_decision"));
   const checkText = output.find((item) => item.id === 4).result.content[0].text;
   assert.match(checkText, /human_attention_needed/);
   assert.match(checkText, /fork/);

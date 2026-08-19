@@ -39,6 +39,12 @@ The persisted shape is versioned with `schemaVersion`.
     "reasons": []
   },
   "pendingDecision": null,
+  "lastDecision": {
+    "id": "decision-event-id",
+    "decisionId": "pending-decision-id",
+    "action": "stay",
+    "guidance": "Keep the peer-level model..."
+  },
   "memory": { "rules": [] },
   "suppressed": [],
   "timeline": []
@@ -77,7 +83,33 @@ No transition grants or removes host permissions.
 - `tools/list`;
 - `tools/call`.
 
+The six tools include `hoop_await_decision`. When Mini Hoop is running, the agent can check a direction, wait on the returned `decision_id`, and receive the human's click as steering guidance in the same MCP session. If the visual companion is absent or the wait expires, the tool instructs the host to ask the same question inline.
+
 The server writes protocol messages to stdout and diagnostics to stderr.
+
+The six v0.1 tools are:
+
+```text
+hoop_get_state
+hoop_capture_intent
+hoop_check_direction
+hoop_await_decision
+hoop_record_decision
+hoop_finish
+```
+
+When `hoop_check_direction` finds a fork or drift, it returns a `decision_id`. If a live visual companion is detected, the host calls `hoop_await_decision`. The wait resolves when the human clicks the matching Mini Hoop card, returning the action and concrete guidance to the same agent session. If no companion is available or the wait times out, the host asks inline and records the answer with `hoop_record_decision`.
+
+## Cross-process visual bridge
+
+The MCP process and visual server coordinate only through short-lived local files:
+
+```text
+.hoop/state.json       compact mission, pending decision, last decision
+.hoop/companion.json   live companion heartbeat; safe to delete
+```
+
+The visual server watches `state.json` and broadcasts changes over SSE. A decision POST updates `lastDecision`, which the waiting MCP tool observes by `decision_id`. Both files are local, and both paths fail open.
 
 ## HTTP API
 

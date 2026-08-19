@@ -21,6 +21,11 @@ export function defaultState(projectDir = process.cwd()) {
       name: path.basename(projectDir),
       root: path.resolve(projectDir)
     },
+    session: {
+      id: "",
+      host: "",
+      updatedAt: timestamp
+    },
     status: "dormant",
     stance: "balance",
     muted: false,
@@ -43,6 +48,7 @@ export function defaultState(projectDir = process.cwd()) {
       reasons: []
     },
     pendingDecision: null,
+    lastDecision: null,
     memory: {
       rules: []
     },
@@ -59,9 +65,11 @@ export function sanitizeState(input, projectDir = process.cwd()) {
     ...base,
     ...state,
     project: { ...base.project, ...(state.project || {}), root: path.resolve(projectDir) },
+    session: { ...base.session, ...(state.session || {}) },
     mission: { ...base.mission, ...(state.mission || {}) },
     trajectory: { ...base.trajectory, ...(state.trajectory || {}) },
     alignment: { ...base.alignment, ...(state.alignment || {}) },
+    lastDecision: state.lastDecision && typeof state.lastDecision === "object" ? state.lastDecision : null,
     memory: { ...base.memory, ...(state.memory || {}) }
   };
 
@@ -73,7 +81,7 @@ export function sanitizeState(input, projectDir = process.cwd()) {
   result.memory.rules = (result.memory.rules || []).slice(-40);
   result.suppressed = unique((result.suppressed || []).map((item) => cleanText(item, 160))).slice(-40);
   result.timeline = (result.timeline || []).slice(-100);
-  result.updatedAt = nowIso();
+  result.updatedAt = typeof state.updatedAt === "string" && state.updatedAt ? state.updatedAt : base.updatedAt;
   return result;
 }
 

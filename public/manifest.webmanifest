@@ -1,0 +1,17 @@
+{
+  "name": "Hoop Direction Companion",
+  "short_name": "Hoop",
+  "description": "A lightweight direction layer for coding agents.",
+  "start_url": "/overlay.html",
+  "display": "standalone",
+  "background_color": "#07080c",
+  "theme_color": "#090a0f",
+  "icons": [
+    {
+      "src": "/hoop-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

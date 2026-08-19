@@ -20,14 +20,23 @@ export async function runHook(options = {}) {
     const raw = await readStdin();
     const payload = raw.trim() ? JSON.parse(raw) : {};
     const eventName = options.event || payload.hook_event_name || payload.event_name || "";
-    const projectDir = resolveProjectDir(payload.cwd || options.projectDir);
+    // Installer-generated hooks always pass the intended project root. Prefer
+    // it over a host-reported cwd, which may point at a nested working folder.
+    const projectDir = resolveProjectDir(options.projectDir || payload.cwd);
 
     if (eventName === "UserPromptSubmit") {
       const prompt = payload.prompt || payload.user_prompt || "";
       if (prompt) {
         const current = getState(projectDir);
-        const newTask = !current.mission.raw || ["dormant", "resolved"].includes(current.status);
-        setIntent(projectDir, prompt, { newTask, source: `${host}-hook` });
+        const sessionId = payload.session_id || payload.sessionId || "";
+        const sessionChanged = Boolean(sessionId && current.session?.id !== sessionId);
+        const newTask = !current.mission.raw || ["dormant", "resolved"].includes(current.status) || sessionChanged;
+        setIntent(projectDir, prompt, {
+          newTask,
+          source: `${host}-hook`,
+          sessionId,
+          host
+        });
       }
       const state = getState(projectDir);
       process.stdout.write(JSON.stringify(hookOutput(host, eventName, missionContext(state))));

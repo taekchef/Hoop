@@ -50,3 +50,9 @@ A later macOS client may provide:
 - local Unix-socket transport.
 
 It must remain optional. The coding agent remains the primary workspace.
+
+## Completed after the initial prototype
+
+- Mini Hoop compact companion with aligned, listening, fork, drift, and resolved geometry.
+- macOS browser app-mode launcher with default-browser fallback.
+- Keyboard decision actions (`1`, `2`, `3`) and collapsible local context.
