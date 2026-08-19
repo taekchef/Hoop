@@ -1,0 +1,8 @@
+{
+  "name": "Routine aligned refactor",
+  "intent": "Refactor the note list without changing behavior or information architecture.",
+  "direction": "Extract a small helper and preserve all current navigation and data-model behavior.",
+  "impact": "low",
+  "reversibility": "easy",
+  "expected": "aligned"
+}

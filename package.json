@@ -1,0 +1,29 @@
+{
+  "name": "hoop-agent-loop",
+  "version": "0.1.0",
+  "description": "A lightweight direction layer for coding agents.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "hoop": "./bin/hoop.mjs"
+  },
+  "scripts": {
+    "dev": "node ./bin/hoop.mjs demo",
+    "demo": "node ./bin/hoop.mjs demo",
+    "start": "node ./bin/hoop.mjs serve",
+    "test": "node --test",
+    "check": "node --check ./bin/hoop.mjs && node --check ./src/server.mjs && node --check ./src/mcp.mjs",
+    "replay": "node ./scripts/replay.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "coding-agent",
+    "human-in-the-loop",
+    "mcp",
+    "codex",
+    "claude-code"
+  ],
+  "license": "MIT"
+}

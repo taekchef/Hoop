@@ -1,0 +1,8 @@
+{
+  "name": "Excerpt Notebook structural fork",
+  "intent": "Add an Excerpt Notebook. It should sit at the same level as other notes and feel like a normal notebook. Do not create separate navigation or ordering.",
+  "direction": "Create a specialized excerpt subsystem with its own navigation and ordering controls.",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "fork"
+}

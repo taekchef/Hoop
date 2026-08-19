@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="h" x1="14" y1="18" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF91C8"/><stop offset=".48" stop-color="#AE83FF"/><stop offset="1" stop-color="#766DFF"/>
+    </linearGradient>
+    <linearGradient id="a" x1="108" y1="18" x2="22" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5DE5FF"/><stop offset=".5" stop-color="#6AAEFF"/><stop offset="1" stop-color="#9A83FF"/>
+    </linearGradient>
+    <filter id="g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <circle cx="64" cy="64" r="49" stroke="#FFFFFF" stroke-opacity=".08" stroke-width="11"/>
+  <circle cx="64" cy="64" r="49" stroke="url(#h)" stroke-width="11" stroke-linecap="round" stroke-dasharray="263 45" transform="rotate(-124 64 64)" filter="url(#g)"/>
+  <circle cx="64" cy="64" r="37" stroke="url(#a)" stroke-width="8" stroke-linecap="round" stroke-dasharray="196 36" transform="rotate(-102 64 64)" filter="url(#g)"/>
+</svg>

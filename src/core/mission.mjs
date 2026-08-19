@@ -1,0 +1,101 @@
+import { addTimeline } from "./state.mjs";
+import { cleanText, nowIso, unique } from "./utils.mjs";
+
+const CONSTRAINT_MARKERS = /\b(should|must|need to|needs to|do not|don't|doesn't|does not|never|without|keep|preserve|remain|same level|peer[- ]level|instead|avoid|as light as possible|not too|rather than)\b/i;
+const CORRECTION_MARKERS = /\b(no[,! ]|not that|instead|actually|i mean|do not|don't|must|should|keep|preserve|same level|peer[- ]level|wrong|problem)\b/i;
+
+function splitSentences(text) {
+  return cleanText(text, 1600)
+    .split(/(?<=[.!?。！？])\s+|[\n;；]+/)
+    .map((part) => cleanText(part, 320))
+    .filter(Boolean);
+}
+
+export function summarizeIntent(prompt) {
+  const text = cleanText(prompt, 1600);
+  if (!text) return "";
+  const sentences = splitSentences(text);
+  const preferred = sentences.find((sentence) => CONSTRAINT_MARKERS.test(sentence));
+  return cleanText(preferred || sentences[0] || text, 220);
+}
+
+export function extractConstraints(prompt) {
+  const text = cleanText(prompt, 1800);
+  if (!text) return [];
+
+  const sentences = splitSentences(text);
+  const direct = sentences.filter((sentence) => CONSTRAINT_MARKERS.test(sentence));
+  const compact = direct.length ? direct : sentences.slice(0, 2);
+
+  const negations = [];
+  for (const match of text.matchAll(/\b(?:do not|don't|never|without|avoid)\s+([^,.!?;]{2,90})/gi)) {
+    negations.push(`Do not ${cleanText(match[1], 100)}`);
+  }
+
+  return unique([...compact, ...negations]).slice(0, 8);
+}
+
+export function looksLikeCorrection(prompt) {
+  return CORRECTION_MARKERS.test(cleanText(prompt, 1200));
+}
+
+export function captureIntent(state, prompt, source = "user", options = {}) {
+  const raw = cleanText(prompt, 2200);
+  if (!raw) return state;
+
+  const isNew = options.newTask === true || !state.mission.raw || ["dormant", "resolved"].includes(state.status);
+  const constraints = extractConstraints(raw);
+
+  state.status = "listening";
+  if (isNew) {
+    state.mission.raw = raw;
+    state.mission.summary = summarizeIntent(raw);
+    state.mission.constraints = constraints;
+    state.mission.source = source;
+    state.pendingDecision = null;
+    state.suppressed = [];
+    state.trajectory = {
+      summary: "",
+      rationale: "",
+      impact: "medium",
+      reversibility: "easy",
+      updatedAt: nowIso()
+    };
+    state.alignment = { score: 1, reasons: [] };
+    addTimeline(state, "intent", "Direction captured", state.mission.summary);
+  } else {
+    if (looksLikeCorrection(raw)) {
+      state.mission.raw = `${state.mission.raw}\n${raw}`.slice(-4200);
+      state.mission.summary = summarizeIntent(raw) || state.mission.summary;
+      state.mission.constraints = unique([...state.mission.constraints, ...constraints]).slice(-12);
+      addTimeline(state, "correction", "Direction refined", summarizeIntent(raw));
+    } else {
+      addTimeline(state, "prompt", "Task continued", summarizeIntent(raw));
+    }
+  }
+
+  state.mission.updatedAt = nowIso();
+  state.status = "aligned";
+  state.updatedAt = nowIso();
+  return state;
+}
+
+export function missionContext(state) {
+  const constraints = state.mission.constraints.length
+    ? state.mission.constraints.map((item) => `- ${item}`).join("\n")
+    : "- No explicit constraints captured yet.";
+
+  const rules = state.memory.rules.length
+    ? state.memory.rules.slice(-6).map((rule) => `- ${rule.text}`).join("\n")
+    : "- No retained project rules yet.";
+
+  return [
+    "Hoop is a lightweight, advisory direction companion. Work normally and do not ask for approval on routine steps.",
+    `Current human direction: ${state.mission.summary || "Not captured yet."}`,
+    "Explicit constraints:",
+    constraints,
+    "Retained project rules:",
+    rules,
+    "Before a high-impact, preference-sensitive, or hard-to-reverse direction fork, call the hoop_check_direction MCP tool. Hoop suggestions never replace the user's own judgment and should not block routine work."
+  ].join("\n");
+}

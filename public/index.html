@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#080a10" />
+    <title>Hoop — Keep your direction in the loop</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <div class="noise"></div>
+
+    <main class="shell">
+      <header class="topbar glass">
+        <a class="brand" href="#" aria-label="Hoop home">
+          <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="brand-track" cx="24" cy="24" r="16"></circle>
+            <path class="brand-human" d="M 9.5 30.5 A 16 16 0 1 1 35.5 36"></path>
+            <path class="brand-agent" d="M 36.2 13.5 A 14 14 0 1 1 12 16"></path>
+          </svg>
+          <span>Hoop</span>
+          <span class="alpha">0.1</span>
+        </a>
+
+        <div class="top-actions">
+          <span class="connection" id="connection"><i></i> local</span>
+          <label class="stance-control">
+            <span>stance</span>
+            <select id="stanceSelect" aria-label="Hoop stance">
+              <option value="follow">Follow</option>
+              <option value="balance" selected>Balance</option>
+              <option value="question">Question</option>
+            </select>
+          </label>
+          <button class="icon-button" id="muteButton" title="Mute Hoop for this task" aria-label="Mute Hoop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 6 9H3v6h3l4 4V5Zm5.5 3.5a5 5 0 0 1 0 7M18 6a8 8 0 0 1 0 12"></path></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <article class="companion glass" aria-label="Hoop companion">
+          <div class="companion-header">
+            <div>
+              <span class="eyebrow">THE OUTER LOOP</span>
+              <h1>Stay in the work.<br /><span>Not in the way.</span></h1>
+            </div>
+            <button class="run-story" id="runStoryButton">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 7 8 5-8 5V7Z"></path></svg>
+              Run the story
+            </button>
+          </div>
+
+          <div class="stage" id="stage">
+            <div class="orbit orbit-a"></div>
+            <div class="orbit orbit-b"></div>
+
+            <div class="ring-wrap" id="ringWrap" data-state="dormant">
+              <svg class="hoop-ring" viewBox="0 0 280 280" role="img" aria-labelledby="ringTitle ringDescription">
+                <title id="ringTitle">Hoop alignment state</title>
+                <desc id="ringDescription">Two arcs represent human and agent direction.</desc>
+                <defs>
+                  <linearGradient id="humanGradient" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#ff8ec7"></stop>
+                    <stop offset="0.5" stop-color="#a981ff"></stop>
+                    <stop offset="1" stop-color="#776cff"></stop>
+                  </linearGradient>
+                  <linearGradient id="agentGradient" x1="1" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#62e6ff"></stop>
+                    <stop offset="0.5" stop-color="#6ca9ff"></stop>
+                    <stop offset="1" stop-color="#9a82ff"></stop>
+                  </linearGradient>
+                  <linearGradient id="resolvedGradient" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#86ffd5"></stop>
+                    <stop offset="1" stop-color="#59d9ff"></stop>
+                  </linearGradient>
+                  <filter id="softGlow" x="-80%" y="-80%" width="260%" height="260%">
+                    <feGaussianBlur stdDeviation="5" result="blur"></feGaussianBlur>
+                    <feMerge><feMergeNode in="blur"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
+                  </filter>
+                </defs>
+                <circle class="ring-track" cx="140" cy="140" r="91"></circle>
+                <circle class="ring-track ring-track-inner" cx="140" cy="140" r="73"></circle>
+                <circle class="arc arc-human" cx="140" cy="140" r="91"></circle>
+                <circle class="arc arc-agent" cx="140" cy="140" r="73"></circle>
+                <circle class="core-glow" cx="140" cy="140" r="47"></circle>
+              </svg>
+
+              <div class="ring-center">
+                <span class="state-dot"></span>
+                <strong id="stateLabel">Dormant</strong>
+                <small id="stateCaption">No active direction</small>
+              </div>
+            </div>
+
+            <div class="direction-card" id="directionCard" aria-live="polite" hidden>
+              <div class="card-topline">
+                <div class="mini-mark"><span></span><span></span></div>
+                <span>Hoop</span>
+                <span class="advisory">suggestion</span>
+                <button class="card-close" id="cardClose" aria-label="Ignore this suggestion">×</button>
+              </div>
+              <h2 id="decisionTitle">A different direction is forming</h2>
+              <div class="paths">
+                <div class="path human-path">
+                  <span>YOU</span>
+                  <p id="humanDirection">Keep the existing direction.</p>
+                </div>
+                <div class="path agent-path">
+                  <span>AGENT</span>
+                  <p id="agentDirection">A different implementation is forming.</p>
+                </div>
+              </div>
+              <p class="decision-reason" id="decisionReason"></p>
+              <div class="decision-actions">
+                <button class="primary" data-decision="stay">Stay with my direction</button>
+                <button data-decision="compare">Compare both</button>
+                <button class="ghost" data-decision="ignore">Ignore</button>
+              </div>
+              <p class="card-note">Hoop suggests. You remain in control.</p>
+            </div>
+
+            <div class="status-pill" id="statusPill">
+              <span class="pulse"></span>
+              <span id="statusSentence">Quiet until a task begins</span>
+            </div>
+          </div>
+
+          <div class="state-strip" aria-label="Hoop state legend">
+            <button data-preview-state="listening"><i class="legend-ring listening"></i><span>Listening</span></button>
+            <button data-preview-state="aligned"><i class="legend-ring aligned"></i><span>Aligned</span></button>
+            <button data-preview-state="fork"><i class="legend-ring fork"></i><span>Fork</span></button>
+            <button data-preview-state="drift"><i class="legend-ring drift"></i><span>Drift</span></button>
+            <button data-preview-state="resolved"><i class="legend-ring resolved"></i><span>Resolved</span></button>
+          </div>
+        </article>
+
+        <aside class="side-column">
+          <section class="try-panel glass">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">TRY IT</span>
+                <h2>Give Hoop a direction</h2>
+              </div>
+              <button class="text-button" id="resetButton">Reset</button>
+            </div>
+
+            <label class="field">
+              <span>Your intent</span>
+              <textarea id="intentInput" rows="4">Add an Excerpt Notebook. It should sit at the same level as other notes and feel like a normal notebook. Do not create separate navigation or ordering.</textarea>
+            </label>
+            <button class="wide-button" id="captureButton">Capture direction</button>
+
+            <div class="divider"><span>then the agent proposes</span></div>
+
+            <label class="field">
+              <span>Agent direction</span>
+              <textarea id="directionInput" rows="4">Create a specialized excerpt subsystem with its own navigation and ordering controls.</textarea>
+            </label>
+
+            <div class="two-fields">
+              <label class="field compact">
+                <span>Impact</span>
+                <select id="impactInput">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high" selected>High</option>
+                </select>
+              </label>
+              <label class="field compact">
+                <span>Reversibility</span>
+                <select id="reversibilityInput">
+                  <option value="easy">Easy</option>
+                  <option value="moderate">Moderate</option>
+                  <option value="hard" selected>Hard</option>
+                </select>
+              </label>
+            </div>
+            <button class="wide-button accent" id="checkButton">Check the direction</button>
+          </section>
+
+          <section class="context-panel glass">
+            <div class="panel-heading compact-heading">
+              <div>
+                <span class="eyebrow">LIVE CONTEXT</span>
+                <h2 id="projectName">project</h2>
+              </div>
+              <span class="local-badge"><i></i> on-device</span>
+            </div>
+
+            <div class="context-block">
+              <span class="context-label">Human direction</span>
+              <p id="missionText">No active direction yet.</p>
+            </div>
+            <div class="context-block">
+              <span class="context-label">Agent trajectory</span>
+              <p id="trajectoryText">Hoop is waiting quietly.</p>
+            </div>
+
+            <div class="alignment-meter">
+              <div class="meter-label"><span>alignment</span><strong id="alignmentValue">—</strong></div>
+              <div class="meter-track"><i id="alignmentBar"></i></div>
+            </div>
+
+            <details class="timeline-details">
+              <summary>Recent loop events <span id="timelineCount">0</span></summary>
+              <ol id="timeline"></ol>
+            </details>
+          </section>
+        </aside>
+      </section>
+
+      <section class="principles glass">
+        <div><span class="principle-icon">◌</span><p><strong>Silent by default</strong><br />Most work receives no interruption.</p></div>
+        <div><span class="principle-icon">↗</span><p><strong>Direction, not permission</strong><br />It notices forks instead of gating tools.</p></div>
+        <div><span class="principle-icon">⌁</span><p><strong>Inside your agent</strong><br />MCP and hooks connect to existing workflows.</p></div>
+        <div><span class="principle-icon">⌂</span><p><strong>Local first</strong><br />No account, cloud, or model key required.</p></div>
+      </section>
+
+      <footer>
+        <p>Hoop is an experimental human–agent direction layer. It is advisory, not a security boundary.</p>
+        <code>npm run demo</code>
+      </footer>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

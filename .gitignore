@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+.hoop/state.json
+.hoop/state.json.tmp-*
+coverage/
+*.log
