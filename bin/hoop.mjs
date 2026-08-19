@@ -65,7 +65,8 @@ Then integrate into a project:
 
 async function runWeb(mode) {
   const port = Number(parseFlag(rest, "--port", process.env.HOOP_PORT || 4317));
-  const started = await startServer({ port, projectDir: projectDir() });
+  const host = String(parseFlag(rest, "--host", "127.0.0.1"));
+  const started = await startServer({ port, host, projectDir: projectDir() });
   print(`\n  ◌ Hoop ${mode === "demo" ? "demo" : "companion"} is running\n`);
   print(`  ${started.url}`);
   print(`  project: ${started.projectDir}`);
