@@ -42,6 +42,8 @@ npm run demo
 
 The browser opens a local companion. Click **Run the story**, or enter your own intent and proposed agent direction.
 
+On macOS, you may also double-click **Run Hoop.command** after extracting the repository.
+
 You can also drive the same loop from the CLI:
 
 ```bash
