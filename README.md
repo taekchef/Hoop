@@ -177,6 +177,8 @@ No build step is needed. Edit the files and refresh.
 
 Other coding agents should begin with [`AGENTS.md`](AGENTS.md). It contains the product invariants, boundaries, and next implementation tasks so Hoop does not accidentally become the heavy approval dashboard it was created to avoid.
 
+To publish a local copy under the default `taekchef/hoop` name, run `./scripts/publish-github.sh`; see [the publishing note](docs/PUBLISHING.md).
+
 ## Project principles
 
 1. **Silence is a feature.** Most work should produce zero Hoop cards.
