@@ -95,3 +95,24 @@ test("stance changes how readily Hoop questions a high-impact alternative", () =
   questioning.stance = "question";
   assert.equal(assessDirection(questioning, proposal).result.status, "fork");
 });
+
+
+test("detects the Excerpt Notebook fork in Chinese", () => {
+  const state = defaultState("/tmp/weibei-cn");
+  captureIntent(
+    state,
+    "增加一个摘抄本。它必须和其他笔记平级，不要创建单独的导航和排序。",
+    "test",
+    { newTask: true }
+  );
+  const assessed = assessDirection(state, {
+    direction: "创建一个独立的摘抄子系统，拥有自己的导航和排序。",
+    impact: "high",
+    reversibility: "hard"
+  });
+  assert.ok(["fork", "drift"].includes(assessed.result.status));
+  assert.ok(assessed.result.reasons.length >= 1);
+  assert.match(assessed.result.reasons[0], /当前方案/);
+  const decided = recordDecision(assessed.state, "stay");
+  assert.match(decided.result.guidance, /保持用户方向/);
+});

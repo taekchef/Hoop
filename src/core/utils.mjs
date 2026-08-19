@@ -19,6 +19,24 @@ export function unique(items) {
   return [...new Set(items.filter(Boolean))];
 }
 
+export function uniqueText(items) {
+  const seen = new Set();
+  const result = [];
+  for (const item of items) {
+    const text = cleanText(item, 1200);
+    if (!text) continue;
+    const key = text
+      .toLowerCase()
+      .replace(/[.!?。！？;；:：]+$/g, "")
+      .replace(/[’‘]/g, "'")
+      .trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(text);
+  }
+  return result;
+}
+
 export function clamp(value, min = 0, max = 1) {
   return Math.min(max, Math.max(min, Number(value) || 0));
 }

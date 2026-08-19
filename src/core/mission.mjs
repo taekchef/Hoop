@@ -1,12 +1,18 @@
 import { addTimeline } from "./state.mjs";
-import { cleanText, nowIso, unique } from "./utils.mjs";
+import { cleanText, nowIso, uniqueText } from "./utils.mjs";
 
-const CONSTRAINT_MARKERS = /\b(should|must|need to|needs to|do not|don't|doesn't|does not|never|without|keep|preserve|remain|same level|peer[- ]level|instead|avoid|as light as possible|not too|rather than)\b/i;
-const CORRECTION_MARKERS = /\b(no[,! ]|not that|instead|actually|i mean|do not|don't|must|should|keep|preserve|same level|peer[- ]level|wrong|problem)\b/i;
+const CONSTRAINT_MARKERS_EN = /\b(should|must|need to|needs to|do not|don't|doesn't|does not|never|without|keep|preserve|remain|same level|peer[- ]level|instead|avoid|as light as possible|not too|rather than)\b/i;
+const CONSTRAINT_MARKERS_ZH = /(应该|必须|需要|不要|不能|不应|绝不|保持|保留|沿用|复用|同一层级|同一层|平级|同级|尽量轻|轻量|不要太|而不是|避免)/;
+const CORRECTION_MARKERS_EN = /\b(no[,! ]|not that|instead|actually|i mean|do not|don't|must|should|keep|preserve|same level|peer[- ]level|wrong|problem)\b/i;
+const CORRECTION_MARKERS_ZH = /(不对|不是这样|不是这个|其实|我的意思|应该|必须|不要|不能|保持|保留|沿用|平级|同级|错了|有问题)/;
+
+function hasConstraintMarker(text) {
+  return CONSTRAINT_MARKERS_EN.test(text) || CONSTRAINT_MARKERS_ZH.test(text);
+}
 
 function splitSentences(text) {
   return cleanText(text, 1600)
-    .split(/(?<=[.!?。！？])\s+|[\n;；]+/)
+    .split(/(?<=[.!?。！？])\s*|[\n;；]+/)
     .map((part) => cleanText(part, 320))
     .filter(Boolean);
 }
@@ -15,7 +21,7 @@ export function summarizeIntent(prompt) {
   const text = cleanText(prompt, 1600);
   if (!text) return "";
   const sentences = splitSentences(text);
-  const preferred = sentences.find((sentence) => CONSTRAINT_MARKERS.test(sentence));
+  const preferred = sentences.find((sentence) => hasConstraintMarker(sentence));
   return cleanText(preferred || sentences[0] || text, 220);
 }
 
@@ -24,19 +30,23 @@ export function extractConstraints(prompt) {
   if (!text) return [];
 
   const sentences = splitSentences(text);
-  const direct = sentences.filter((sentence) => CONSTRAINT_MARKERS.test(sentence));
+  const direct = sentences.filter((sentence) => hasConstraintMarker(sentence));
   const compact = direct.length ? direct : sentences.slice(0, 2);
 
   const negations = [];
   for (const match of text.matchAll(/\b(?:do not|don't|never|without|avoid)\s+([^,.!?;]{2,90})/gi)) {
     negations.push(`Do not ${cleanText(match[1], 100)}`);
   }
+  for (const match of text.matchAll(/(?:不要|不能|不应|避免|绝不)([^，。！？；\n]{2,60})/g)) {
+    negations.push(`不要${cleanText(match[1], 80)}`);
+  }
 
-  return unique([...compact, ...negations]).slice(0, 8);
+  return uniqueText([...compact, ...negations]).slice(0, 8);
 }
 
 export function looksLikeCorrection(prompt) {
-  return CORRECTION_MARKERS.test(cleanText(prompt, 1200));
+  const text = cleanText(prompt, 1200);
+  return CORRECTION_MARKERS_EN.test(text) || CORRECTION_MARKERS_ZH.test(text);
 }
 
 export function captureIntent(state, prompt, source = "user", options = {}) {
@@ -77,7 +87,7 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
     if (looksLikeCorrection(raw)) {
       state.mission.raw = `${state.mission.raw}\n${raw}`.slice(-4200);
       state.mission.summary = summarizeIntent(raw) || state.mission.summary;
-      state.mission.constraints = unique([...state.mission.constraints, ...constraints]).slice(-12);
+      state.mission.constraints = uniqueText([...state.mission.constraints, ...constraints]).slice(-12);
       addTimeline(state, "correction", "Direction refined", summarizeIntent(raw));
     } else {
       addTimeline(state, "prompt", "Task continued", summarizeIntent(raw));

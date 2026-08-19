@@ -66,7 +66,7 @@ All tests must pass before handoff.
 Work in this order unless evidence suggests otherwise:
 
 1. Dogfood the current loop on real Weibei tasks and collect false positives/false negatives as fixtures.
-2. Add a replay command that runs every JSON fixture and prints intervention precision.
+2. Extend the replay set with bilingual and less explicit semantic forks, then track intervention precision.
 3. Validate Codex and Claude hook payloads on real installations and tighten compatibility tests.
 4. Build a first native Pi adapter because Pi exposes rich extension events and UI.
 5. Add a verified Kimi plugin package around the shared MCP server.

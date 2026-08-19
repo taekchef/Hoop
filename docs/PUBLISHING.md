@@ -11,12 +11,14 @@ git clone /path/to/hoop-v0.1.0-git.bundle hoop
 cd hoop
 ```
 
-With GitHub CLI installed and authenticated:
+The repository already exists at `taekchef/Hoop`, so attach it and push:
 
 ```bash
-gh auth login
-gh repo create taekchef/hoop --public --source=. --remote=origin --push
+git remote set-url origin https://github.com/taekchef/Hoop.git
+git push -u origin main --tags
 ```
+
+The bundle preserves the tested commit history and the `v0.1.0` tag.
 
 ## From the source ZIP
 
@@ -27,7 +29,8 @@ cd hoop-v0.1.0
 git init -b main
 git add .
 git commit -m "Build Hoop v0.1"
-gh repo create taekchef/hoop --public --source=. --remote=origin --push
+git remote add origin https://github.com/taekchef/Hoop.git
+git push -u origin main
 ```
 
 ## Using the included publisher
@@ -42,7 +45,7 @@ The script defaults to:
 
 ```text
 owner: taekchef
-repository: hoop
+repository: Hoop
 visibility: public
 ```
 

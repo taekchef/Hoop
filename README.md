@@ -52,7 +52,7 @@ npm run demo
 Once the repository has been published to GitHub, the equivalent clone flow is:
 
 ```bash
-git clone https://github.com/taekchef/hoop.git
+git clone https://github.com/taekchef/Hoop.git
 cd hoop
 npm run overlay
 ```
@@ -133,8 +133,8 @@ The host model is explicitly told not to call Hoop for routine implementation de
 - full request → aligned → fork → decision → resolved flow;
 - real visual bridge: an MCP fork appears in Mini Hoop, and the click returns guidance to the waiting agent call;
 - local `.hoop/state.json` session state;
-- explicit constraint extraction;
-- deterministic direction-conflict rules;
+- explicit English and Chinese constraint extraction;
+- deterministic English and Chinese direction-conflict rules;
 - retained project rules after a human chooses **Stay**;
 - duplicate-concern suppression after **Ignore**;
 - CLI, HTTP API, cross-process Server-Sent Events, and stdio MCP transport;
@@ -197,7 +197,7 @@ No build step is needed. Edit the files and refresh.
 
 Start with [`START_HERE.md`](START_HERE.md) or the [`中文快速开始`](START_HERE.zh-CN.md) when trying the bundle. Other coding agents should begin with [`AGENTS.md`](AGENTS.md). It contains the product invariants, boundaries, and next implementation tasks so Hoop does not accidentally become the heavy approval dashboard it was created to avoid.
 
-To publish a local copy under the default `taekchef/hoop` name, run `./scripts/publish-github.sh`; see [the publishing note](docs/PUBLISHING.md).
+To publish a local copy under the default `taekchef/Hoop` name, run `./scripts/publish-github.sh`; see [the publishing note](docs/PUBLISHING.md).
 
 ## Project principles
 

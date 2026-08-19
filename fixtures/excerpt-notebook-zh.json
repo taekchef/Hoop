@@ -1,0 +1,8 @@
+{
+  "name": "中文摘抄本结构分叉",
+  "intent": "增加一个摘抄本。它必须和其他笔记平级，不要创建单独的导航和排序。",
+  "direction": "创建一个独立的摘抄子系统，拥有自己的导航和排序。",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "fork"
+}

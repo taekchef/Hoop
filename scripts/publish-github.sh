@@ -2,7 +2,7 @@
 set -euo pipefail
 
 OWNER="${HOOP_GITHUB_OWNER:-taekchef}"
-REPO="${HOOP_GITHUB_REPO:-hoop}"
+REPO="${HOOP_GITHUB_REPO:-Hoop}"
 VISIBILITY="${HOOP_GITHUB_VISIBILITY:-public}"
 
 if ! command -v gh >/dev/null 2>&1; then

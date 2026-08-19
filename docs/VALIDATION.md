@@ -16,20 +16,20 @@ npm run replay
 
 Current automated coverage includes:
 
-- intent and correction capture;
+- English and Chinese intent, constraint, and correction capture;
 - aligned, fork, drift, resolved, ignore, and quiet behavior;
 - retained project rules;
 - project-root selection when the host is running in a nested directory;
 - fail-open `Stop` hooks;
-- Codex and Claude settings installation and uninstall;
+- Codex and Claude settings installation, accurate doctor reporting, and uninstall;
 - preservation of unrelated existing hooks and MCP servers;
 - collision handling when an unrelated MCP server already uses the name `hoop`;
 - stdio MCP initialize, six-tool listing, intent capture, direction checking, and decision waiting;
 - local HTTP UI, Mini Hoop assets, manifest MIME type, and a complete fork;
 - end-to-end cross-process bridge: MCP creates a fork, SSE exposes it in Mini Hoop, HTTP records Stay, and the waiting MCP call receives steering guidance;
-- fixture replay for aligned work, the Excerpt Notebook fork, heavy-dashboard drift, and thin-adapter alignment.
+- fixture replay for aligned work, English and Chinese Excerpt Notebook forks, heavy-dashboard drift, and thin-adapter alignment.
 
-At release packaging time, all **15 automated tests** and all **4 replay fixtures** passed. A separate install → doctor → uninstall smoke test also preserved pre-existing Codex hooks, Claude permissions, and unrelated MCP servers.
+At release packaging time, all **18 automated tests** and all **5 replay fixtures** passed. A separate install → doctor → uninstall smoke test also preserved pre-existing Codex hooks, Claude permissions, and unrelated MCP servers, and correctly reported all Hoop integrations as removed afterward.
 
 ## Visually checked surfaces
 

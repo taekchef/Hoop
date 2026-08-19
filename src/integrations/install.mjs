@@ -50,6 +50,18 @@ function addCommandHook(settings, event, command, timeout = 2) {
   if (!exists) groups.push({ hooks: [{ type: "command", command, timeout }] });
 }
 
+function hasHoopHook(settings, host) {
+  if (!settings?.hooks || typeof settings.hooks !== "object") return false;
+  return Object.values(settings.hooks).some((groups) =>
+    (groups || []).some((group) =>
+      (group.hooks || []).some((hook) => {
+        const command = String(hook.command || "");
+        return command.includes("hoop.mjs hook --host ") && (!host || command.includes(`--host ${host}`));
+      })
+    )
+  );
+}
+
 function removeHoopHooks(settings) {
   if (!settings.hooks) return settings;
   for (const [event, groups] of Object.entries(settings.hooks)) {
@@ -244,12 +256,16 @@ export function doctor(projectDir = process.cwd()) {
     project: root,
     node: process.version,
     codex: {
-      hooks: fs.existsSync(path.join(root, ".codex", "hooks.json")),
-      mcp: fs.existsSync(path.join(root, ".codex", "config.toml")) && fs.readFileSync(path.join(root, ".codex", "config.toml"), "utf8").includes(HOOP_MARKER_START)
+      hooks: fs.existsSync(path.join(root, ".codex", "hooks.json"))
+        && hasHoopHook(readJson(path.join(root, ".codex", "hooks.json")), "codex"),
+      mcp: fs.existsSync(path.join(root, ".codex", "config.toml"))
+        && fs.readFileSync(path.join(root, ".codex", "config.toml"), "utf8").includes(HOOP_MARKER_START)
     },
     claude: {
-      hooks: fs.existsSync(path.join(root, ".claude", "settings.json")) && fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8").includes("hoop.mjs hook --host claude"),
-      mcp: fs.existsSync(path.join(root, ".mcp.json")) && Object.values(readJson(path.join(root, ".mcp.json")).mcpServers || {}).some(isHoopMcpDefinition)
+      hooks: fs.existsSync(path.join(root, ".claude", "settings.json"))
+        && hasHoopHook(readJson(path.join(root, ".claude", "settings.json")), "claude"),
+      mcp: fs.existsSync(path.join(root, ".mcp.json"))
+        && Object.values(readJson(path.join(root, ".mcp.json")).mcpServers || {}).some(isHoopMcpDefinition)
     },
     generic: {
       mcp: fs.existsSync(path.join(root, ".hoop", "mcp.json"))

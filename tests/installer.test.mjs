@@ -39,7 +39,9 @@ test("installer adds and removes Codex and Claude integrations without losing ex
 
   uninstall("all", projectDir);
   const after = doctor(projectDir);
+  assert.equal(after.codex.hooks, false);
   assert.equal(after.codex.mcp, false);
+  assert.equal(after.claude.hooks, false);
   assert.equal(after.claude.mcp, false);
   assert.equal(after.generic.mcp, false);
 });

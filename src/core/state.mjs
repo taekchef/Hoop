@@ -1,5 +1,5 @@
 import path from "node:path";
-import { cleanText, makeId, nowIso, slugify, unique } from "./utils.mjs";
+import { cleanText, makeId, nowIso, slugify, unique, uniqueText } from "./utils.mjs";
 
 export const HOOP_STATES = [
   "dormant",
@@ -75,7 +75,7 @@ export function sanitizeState(input, projectDir = process.cwd()) {
 
   if (!HOOP_STATES.includes(result.status)) result.status = "dormant";
   if (!STANCES.includes(result.stance)) result.stance = "balance";
-  result.mission.constraints = unique((result.mission.constraints || []).map((item) => cleanText(item, 260))).slice(0, 12);
+  result.mission.constraints = uniqueText((result.mission.constraints || []).map((item) => cleanText(item, 260))).slice(0, 12);
   result.alignment.score = Math.min(1, Math.max(0, Number(result.alignment.score) || 0));
   result.alignment.reasons = unique((result.alignment.reasons || []).map((item) => cleanText(item, 260))).slice(0, 12);
   result.memory.rules = (result.memory.rules || []).slice(-40);
