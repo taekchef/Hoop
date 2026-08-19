@@ -9,9 +9,9 @@
   <code>local-first</code> · <code>dependency-free</code> · <code>MCP</code> · <code>Codex</code> · <code>Claude Code</code>
 </p>
 
-![Hoop visual direction](docs/visual-direction.jpg)
+![Hoop v0.1 running](docs/hoop-v0.1-running.png)
 
-> The image above is the product direction. The repository contains the runnable v0.1 companion shown by `npm run demo`.
+> This is the actual dependency-free v0.1 companion running in its fork state. The larger visual concept is preserved in [`docs/visual-direction.jpg`](docs/visual-direction.jpg).
 
 ## What Hoop feels like
 
@@ -34,13 +34,22 @@ The two arcs are the whole product metaphor:
 
 Requirements: Node.js 20 or newer. There are no package dependencies and no API key is required.
 
+After downloading and extracting the source package:
+
+```bash
+cd hoop-v0.1.0
+npm run demo
+```
+
+No `npm install` is required. The browser opens a local companion. Click **Run the story**, or enter your own intent and proposed agent direction.
+
+Once the repository has been published to GitHub, the equivalent clone flow is:
+
 ```bash
 git clone https://github.com/taekchef/hoop.git
 cd hoop
 npm run demo
 ```
-
-The browser opens a local companion. Click **Run the story**, or enter your own intent and proposed agent direction.
 
 On macOS, you may also double-click **Run Hoop.command** after extracting the repository.
 
