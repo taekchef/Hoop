@@ -118,3 +118,12 @@ export function addRule(state, text, source = "human") {
   }
   return state;
 }
+
+export function removeRule(state, ruleId) {
+  const target = String(ruleId || "").trim();
+  if (!target || !Array.isArray(state?.memory?.rules)) return null;
+  const index = state.memory.rules.findIndex((rule) => rule.id === target);
+  if (index === -1) return null;
+  const [removed] = state.memory.rules.splice(index, 1);
+  return removed;
+}

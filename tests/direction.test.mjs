@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { assessDirection, finishTask, recordDecision } from "../src/core/direction.mjs";
 import { captureIntent } from "../src/core/mission.mjs";
-import { defaultState } from "../src/core/state.mjs";
+import { addRule, defaultState, removeRule } from "../src/core/state.mjs";
 
 function excerptState() {
   const state = defaultState("/tmp/weibei");
@@ -150,4 +150,19 @@ test("detects the Excerpt Notebook fork in Chinese", () => {
   const decided = recordDecision(assessed.state, "stay");
   assert.match(decided.result.guidance, /请按原要求继续/);
   assert.match(decided.result.guidance, /不要采用这个方案/);
+});
+
+test("removeRule removes a saved rule by id and returns null for unknown ids", () => {
+  const state = excerptState();
+  addRule(state, "摘录笔记与普通笔记保持平级", "human-decision");
+  addRule(state, "优先复用现有 Note 模型", "human-decision");
+  assert.equal(state.memory.rules.length, 2);
+  const firstId = state.memory.rules[0].id;
+  const removed = removeRule(state, firstId);
+  assert.ok(removed);
+  assert.equal(removed.id, firstId);
+  assert.equal(state.memory.rules.length, 1);
+  assert.equal(state.memory.rules[0].text, "优先复用现有 Note 模型");
+  assert.equal(removeRule(state, "rule_missing"), null);
+  assert.equal(state.memory.rules.length, 1);
 });

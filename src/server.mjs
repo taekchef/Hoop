@@ -7,6 +7,7 @@ import {
   checkDirection,
   configureAnalyzer,
   decide,
+  deleteRule,
   events,
   getState,
   reset,
@@ -135,8 +136,8 @@ export function createHoopServer(options = {}) {
       const origin = request.headers.origin;
       if (origin && origin !== `http://${request.headers.host}`) return sendJson(response, 403, { error: "不接受其他网页发起的操作。" });
       if (request.headers["sec-fetch-site"] === "cross-site") return sendJson(response, 403, { error: "不接受跨站请求。" });
-      if (request.method === "POST" && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
-      if (request.method === "POST" && request.headers["content-type"] && !request.headers["content-type"].startsWith("application/json")) return sendJson(response, 415, { error: "请使用 JSON 提交。" });
+      if (["POST", "DELETE"].includes(request.method) && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
+      if (["POST", "DELETE"].includes(request.method) && request.headers["content-type"] && !request.headers["content-type"].startsWith("application/json")) return sendJson(response, 415, { error: "请使用 JSON 提交。" });
       if (request.method === "GET" && url.pathname === "/api/state") {
         return sendJson(response, 200, visibleState());
       }
@@ -264,6 +265,14 @@ export function createHoopServer(options = {}) {
         return sendJson(response, 200, setStance(projectDir, body.stance, body.session_id || visibleState().session.id));
       }
 
+      if (request.method === "DELETE" && url.pathname.startsWith("/api/rules/")) {
+        const ruleId = decodeURIComponent(url.pathname.slice("/api/rules/".length)).trim();
+        if (!ruleId || ruleId.includes("/")) return sendJson(response, 404, { error: "未找到对应的项目规则。" });
+        const body = await bodyJson(request);
+        const sessionId = url.searchParams.get("session_id") || body.session_id || visibleState().session.id;
+        return sendJson(response, 200, deleteRule(projectDir, ruleId, sessionId));
+      }
+
       if (request.method === "POST" && url.pathname === "/api/mute") {
         const body = await bodyJson(request);
         if (typeof body.muted !== "boolean" || !taskStates().some((s) => s.session.id === (body.session_id || visibleState().session.id))) throw new Error("请选择有效任务并设置观察开关。");
@@ -278,7 +287,7 @@ export function createHoopServer(options = {}) {
       if (request.method === "GET" && serveStatic(response, url.pathname)) return;
       sendJson(response, 404, { error: "Not found" });
     } catch (error) {
-      sendError(response, 400, error);
+      sendError(response, error.statusCode || 400, error);
     }
   });
 

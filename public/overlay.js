@@ -16,13 +16,18 @@ let previousReceipt;
 let sessions = [];
 let modelStartsObserver = false;
 let changingProject = false;
+let changingStance = false;
 const panelHistory = [];
 const changingSessions = new Set();
+const deletingRules = new Set();
 const hostName = (host) => ({ codex: "Codex", claude: "Claude Code" }[host] || "编程助手");
 const text = (id, value) => { $(id).textContent = value || ""; };
 
-async function api(url, body) {
-  const response = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", ...(system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}) }, body: JSON.stringify(body) });
+async function api(url, body, method = body === undefined ? "GET" : "POST") {
+  const headers = system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const init = method === "GET" ? {} : { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
+  const response = await fetch(url, init);
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "操作未完成，请重试。");
   return payload;
@@ -61,6 +66,73 @@ function relativeTime(value) {
   if (minutes < 60) return minutes + " 分钟前更新";
   return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
+function formatRuleTime(value) {
+  if (!value || !Number.isFinite(Date.parse(value))) return "";
+  const diffMs = Math.max(0, Date.now() - Date.parse(value));
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return minutes + " 分钟前";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + " 小时前";
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "昨天";
+  if (days < 7) return days + " 天前";
+  return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric" }).format(new Date(value));
+}
+function clearDecisionInputs() {
+  $("decisionNote").value = "";
+  $("retainRule").checked = false;
+}
+function renderStance() {
+  const current = state?.stance || "balance";
+  document.querySelectorAll("[data-stance]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.stance === current));
+    button.disabled = changingStance || !connected;
+  });
+}
+function renderMemory() {
+  const rules = Array.isArray(state?.memory?.rules) ? state.memory.rules : [];
+  text("memoryButton", rules.length ? "项目规则 · " + rules.length : "项目规则");
+  text("memorySummary", rules.length ? "已保存 " + rules.length + " 条规则" : "尚未保存规则");
+  const list = $("ruleList");
+  const ordered = [...rules].reverse();
+  const signature = JSON.stringify([ordered.map((r) => [r.id, r.text, r.createdAt]), [...deletingRules], connected, Math.floor(Date.now() / 60000)]);
+  if (list.dataset.signature === signature) return;
+  list.dataset.signature = signature;
+  list.replaceChildren();
+  if (!ordered.length) {
+    const empty = document.createElement("li");
+    empty.className = "rule-empty";
+    const p = document.createElement("p");
+    p.className = "field-note";
+    p.textContent = "还没有保存的项目规则。出现方向分歧时，勾选“记住为项目规则”即可保存。";
+    empty.append(p);
+    list.append(empty);
+    return;
+  }
+  for (const rule of ordered) {
+    const item = document.createElement("li");
+    item.className = "rule-item";
+    const body = document.createElement("div");
+    body.className = "rule-body";
+    const content = document.createElement("p");
+    content.className = "rule-text";
+    content.textContent = rule.text;
+    const time = document.createElement("small");
+    time.className = "rule-time";
+    time.textContent = formatRuleTime(rule.createdAt);
+    body.append(content, time);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "text-button rule-remove";
+    remove.textContent = "移除";
+    remove.setAttribute("aria-label", "移除规则：" + rule.text);
+    remove.disabled = deletingRules.has(rule.id) || !connected;
+    remove.onclick = () => void removeRule(rule.id);
+    item.append(body, remove);
+    list.append(item);
+  }
+}
 function render() {
   if (!state || !system) return;
   const observing = system.observer.enabled;
@@ -96,7 +168,7 @@ function render() {
     text("humanDirection", pending.humanDirection);
     text("agentDirection", pending.agentDirection);
     text("difference", pending.reasons?.[0] || pending.why);
-    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; }
+    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; clearDecisionInputs(); }
   }
   const receipt = status.receipt;
   if (receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) expanded = false;
@@ -117,6 +189,10 @@ function render() {
     text("receiptTitle", copy[0]); text("receiptDetail", copy[1]);
   }
   document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !connected; });
+  $("decisionNote").disabled = busy || !connected;
+  $("retainRule").disabled = busy || !connected;
+  renderStance();
+  renderMemory();
   sizeNative();
 }
 function renderSystem() {
@@ -136,7 +212,7 @@ async function loadSystem() {
   if (changingProject) return;
   if (system && next.project.path !== system.project.path) {
     [state, config] = await Promise.all([api("/api/state"), api("/api/analyzer")]);
-    panel(); expanded = !next.observer.enabled; lastAttention = "";
+    panel(); expanded = !next.observer.enabled; lastAttention = ""; clearDecisionInputs();
   }
   system = next; renderSystem();
   if (activePanel === "sessionsPanel") await loadSessions();
@@ -186,7 +262,9 @@ async function toggleObserver(enabled) {
 }
 function prepareDecision(action) {
   if (busy || !state.pendingDecision) return;
-  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
+  const note = $("decisionNote").value.trim();
+  const retainRule = action === "stay" && $("retainRule").checked;
+  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, note, retainRule, manual: action !== "ignore" && state.observation.source === "codex-local" });
 }
 async function copyGuidance(value) {
   try {
@@ -200,12 +278,33 @@ async function submitDecision(target) {
   if (busy) return;
   busy = true; render();
   try {
-    const payload = await api("/api/decision", { action: target.action, session_id: target.session, decision_id: target.decision });
+    const payload = await api("/api/decision", { action: target.action, session_id: target.session, decision_id: target.decision, note: target.note || "", retain_rule: Boolean(target.retainRule) });
     state = payload.state;
+    clearDecisionInputs();
     if (target.manual) await copyGuidance(payload.result.guidance);
     expanded = target.action !== "ignore" && state.lastDecision?.delivery !== "received"; panel(); render();
   } catch (e) { toast(e.message); }
   finally { busy = false; render(); }
+}
+async function changeStance(stance) {
+  if (changingStance || !state || state.stance === stance) return;
+  changingStance = true; renderStance();
+  try {
+    state = await api("/api/stance", { stance, session_id: state.session.id });
+    render();
+  } catch (e) { toast(e.message); }
+  finally { changingStance = false; renderStance(); }
+}
+async function removeRule(ruleId) {
+  if (deletingRules.has(ruleId) || !state) return;
+  deletingRules.add(ruleId);
+  renderMemory();
+  try {
+    const query = state.session?.id ? "?session_id=" + encodeURIComponent(state.session.id) : "";
+    state = await api("/api/rules/" + encodeURIComponent(ruleId) + query, undefined, "DELETE");
+    toast("已移除项目规则。");
+  } catch (e) { toast(e.message); }
+  finally { deletingRules.delete(ruleId); render(); }
 }
 function modelInput() { return { mode: "model", endpoint: $("analyzerEndpoint").value.trim(), model: $("analyzerModel").value.trim(), apiKey: $("analyzerKey").value.trim() }; }
 async function saveModel() {
@@ -237,7 +336,7 @@ async function chooseProject(path) {
   try {
     await api("/api/project", { path });
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
-    lastAttention = ""; expanded = true; panel(); renderSystem();
+    lastAttention = ""; expanded = true; clearDecisionInputs(); panel(); renderSystem();
     window.webkit?.messageHandlers?.projectSelected?.postMessage(system.project.path);
   } catch (e) { text("projectError", e.message); }
   finally { changingProject = false; $("projectPanel").querySelectorAll("button").forEach((b) => { b.disabled = false; }); }
@@ -273,6 +372,8 @@ function renderUsage() {
   text("usageDetails", `${usage.completed || 0} 次完成 · ${usage.failed || 0} 次未完成。已报告用量：输入 ${(usage.inputTokens || 0).toLocaleString()} / 输出 ${(usage.outputTokens || 0).toLocaleString()} 词元${usage.unreported ? `；${usage.unreported} 次未返回用量` : ""}。`);
 }
 document.querySelectorAll("[data-decision]").forEach((b) => { b.onclick = () => prepareDecision(b.dataset.decision); });
+document.querySelectorAll("[data-stance]").forEach((b) => { b.onclick = () => void changeStance(b.dataset.stance); });
+$("memoryButton").onclick = $("memoryEntry").onclick = () => { renderMemory(); renderStance(); panel("memoryPanel"); };
 $("copyAgain").onclick = () => void copyGuidance(state.lastDecision.guidance);
 function renderSessions() {
   text("sessionsScope", system.project.name + (system.observer.enabled ? " · 新任务自动加入；关闭某项后停止读取和检查。" : " · 项目观察已暂停；开启后按下方开关继续。"));
