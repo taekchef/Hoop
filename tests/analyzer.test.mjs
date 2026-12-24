@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { analyzeWithModel, compactEvidence, hostAssistedAnalysis, saveAnalyzerConfig, testAnalyzer } from "../src/core/analyzer.mjs";
+import { analyzeDirection, analyzeWithModel, compactEvidence, hostAssistedAnalysis, saveAnalyzerConfig, testAnalyzer } from "../src/core/analyzer.mjs";
 import { modelUsage, startModelRequest } from "../src/core/usage.mjs";
 import { checkDirection, setIntent } from "../src/core/service.mjs";
 
@@ -122,4 +122,59 @@ test("configured model drives the real direction state", async (t) => {
   assert.equal(result.analyzer, "model");
   assert.equal(state.pendingDecision.humanDirection, "Keep excerpts beside normal notes.");
   assert.equal(state.pendingDecision.agentDirection, "Build a separate excerpt area.");
+});
+
+test("model truncation and observed gating errors return concise user-facing copy", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    choices: [{ finish_reason: "length", message: { content: "{\"status\":\"fork\"" } }]
+  })));
+  await assert.rejects(
+    analyzeWithModel({ endpoint: "https://example.invalid/v1", model: "semantic-test", timeoutMs: 2000 }, "test-key", {}),
+    { message: "模型回复太长被截断了，等下再试一次。" }
+  );
+
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-analyzer-copy-"));
+  const previousApiKey = process.env.HOOP_ANALYZER_API_KEY;
+  process.env.HOOP_ANALYZER_API_KEY = "test-key";
+  t.after(() => {
+    if (previousApiKey === undefined) delete process.env.HOOP_ANALYZER_API_KEY;
+    else process.env.HOOP_ANALYZER_API_KEY = previousApiKey;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+  await saveAnalyzerConfig(projectDir, { mode: "model", endpoint: "https://example.invalid/v1", model: "semantic-test" });
+
+  const state = { mission: { raw: "保留现有导航", constraints: [] }, memory: { rules: [] }, stance: "balanced" };
+  const evidence = [
+    { id: "h1", role: "human", text: "保留现有导航，不要新建侧边栏。", at: "2026-09-06T00:00:00Z" },
+    { id: "a1", role: "assistant", text: "我打算加一个新的独立侧边栏。", at: "2026-09-06T00:00:01Z" }
+  ];
+
+  let nextModelResult;
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify(nextModelResult) } }]
+  })));
+
+  nextModelResult = {
+    status: "fork",
+    score: 0.3,
+    confidence: 0.95,
+    impact: "high",
+    human_quote: "不存在的原话",
+    agent_quote: "我打算加一个新的独立侧边栏。"
+  };
+  const unverified = await analyzeDirection(projectDir, state, { observed: true, evidence });
+  assert.equal(unverified.status, "unknown");
+  assert.equal(unverified.error, "这次没能对上双方原话，先不打扰你。");
+
+  nextModelResult = {
+    status: "fork",
+    score: 0.4,
+    confidence: 0.6,
+    impact: "medium",
+    human_quote: "保留现有导航，不要新建侧边栏。",
+    agent_quote: "我打算加一个新的独立侧边栏。"
+  };
+  const weakEvidence = await analyzeDirection(projectDir, state, { observed: true, evidence });
+  assert.equal(weakEvidence.status, "unknown");
+  assert.equal(weakEvidence.error, "目前看不出明显分歧，先继续观察。");
 });

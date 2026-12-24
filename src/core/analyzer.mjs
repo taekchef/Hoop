@@ -163,7 +163,7 @@ export async function analyzeWithModel(config, apiKey, input) {
   const payload = await response.json().catch(() => ({}));
   config.onUsage?.(payload.usage);
   if (!response.ok) throw new Error(({ 401: "密钥无效或已失效，请在模型设置中更新。", 402: "模型账户余额不足，请到服务商账户充值。", 429: "模型服务暂时限流，请稍后重试。" })[response.status] || `模型服务未完成请求（${response.status}），请稍后重试。`);
-  if (payload.choices?.[0]?.finish_reason === "length") throw new Error("模型结果超过单次输出上限，未作方向判断。");
+  if (payload.choices?.[0]?.finish_reason === "length") throw new Error("模型回复太长被截断了，等下再试一次。");
   return parseJson(payload.choices?.[0]?.message?.content);
 }
 
@@ -217,8 +217,8 @@ export async function analyzeDirection(projectDir, state, proposal) {
   if (proposal.observed && ["fork", "drift"].includes(result.status)) {
     const human = evidence.find((e) => e.role === "human" && result.humanQuote && e.text.includes(result.humanQuote));
     const assistant = evidence.find((e) => e.role === "assistant" && result.agentQuote && e.text.includes(result.agentQuote));
-    if (!human || !assistant) return { source: "model", status: "unknown", error: "模型未提供能在任务中核对的原话，未发出提醒。" };
-    if (result.confidence < 0.8 || result.impact !== "high") return { ...result, status: "unknown", error: "证据不足以发出方向提醒。" };
+    if (!human || !assistant) return { source: "model", status: "unknown", error: "这次没能对上双方原话，先不打扰你。" };
+    if (result.confidence < 0.8 || result.impact !== "high") return { ...result, status: "unknown", error: "目前看不出明显分歧，先继续观察。" };
     result.humanSummary = result.humanQuote;
     result.agentSummary = result.agentQuote;
     result.evidence = [{ ...human, text: result.humanQuote }, { ...assistant, text: result.agentQuote }];
