@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#12151b" />
   <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
@@ -13,28 +13,242 @@
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
+  <!-- Shared 3D Liquid Mercury SVG Gradients & Micro-Sculpture Defs -->
+  <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- Cool Titanium-Silver Mercury Sphere -->
+      <radialGradient id="mercury-silver-body" cx="35%" cy="29%" r="68%" fx="32%" fy="26%">
+        <stop offset="0%" stop-color="#FFFFFF"/>
+        <stop offset="18%" stop-color="#EBF1F9"/>
+        <stop offset="46%" stop-color="#9BA6B8"/>
+        <stop offset="74%" stop-color="#3E4656"/>
+        <stop offset="91%" stop-color="#1E232E"/>
+        <stop offset="100%" stop-color="#58647A"/>
+      </radialGradient>
+      <radialGradient id="mercury-silver-caustic" cx="68%" cy="76%" r="48%">
+        <stop offset="0%" stop-color="#D7E4F8" stop-opacity="0.58"/>
+        <stop offset="55%" stop-color="#8FA4C2" stop-opacity="0.18"/>
+        <stop offset="100%" stop-color="#8FA4C2" stop-opacity="0"/>
+      </radialGradient>
+
+      <!-- Warm Molten Amber-Gold Mercury Sphere (#E0A43B / #FBBB50) -->
+      <radialGradient id="mercury-amber-body" cx="34%" cy="28%" r="68%" fx="31%" fy="25%">
+        <stop offset="0%" stop-color="#FFF7E0"/>
+        <stop offset="18%" stop-color="#FBBB50"/>
+        <stop offset="48%" stop-color="#E0A43B"/>
+        <stop offset="76%" stop-color="#7B4D12"/>
+        <stop offset="92%" stop-color="#351E06"/>
+        <stop offset="100%" stop-color="#9B6822"/>
+      </radialGradient>
+      <radialGradient id="mercury-amber-caustic" cx="68%" cy="76%" r="48%">
+        <stop offset="0%" stop-color="#FCD37D" stop-opacity="0.56"/>
+        <stop offset="55%" stop-color="#E0A43B" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="#E0A43B" stop-opacity="0"/>
+      </radialGradient>
+
+      <!-- Coalesced Mercury Sphere with Restrained Emerald-Cyan Caustic (#45CFA0) -->
+      <radialGradient id="mercury-resolved-body" cx="35%" cy="29%" r="68%" fx="32%" fy="26%">
+        <stop offset="0%" stop-color="#FFFFFF"/>
+        <stop offset="18%" stop-color="#E6F4F0"/>
+        <stop offset="48%" stop-color="#94A8AC"/>
+        <stop offset="76%" stop-color="#334549"/>
+        <stop offset="92%" stop-color="#182226"/>
+        <stop offset="100%" stop-color="#48706A"/>
+      </radialGradient>
+      <radialGradient id="mercury-resolved-caustic" cx="66%" cy="74%" r="52%">
+        <stop offset="0%" stop-color="#45CFA0" stop-opacity="0.72"/>
+        <stop offset="48%" stop-color="#45CFA0" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#45CFA0" stop-opacity="0"/>
+      </radialGradient>
+
+      <!-- Muted / Paused Smoked Mercury Sphere -->
+      <radialGradient id="mercury-muted-body" cx="36%" cy="30%" r="68%">
+        <stop offset="0%" stop-color="#D7DEE8"/>
+        <stop offset="28%" stop-color="#8A94A6"/>
+        <stop offset="68%" stop-color="#383F4C"/>
+        <stop offset="94%" stop-color="#1B1F27"/>
+        <stop offset="100%" stop-color="#475060"/>
+      </radialGradient>
+
+      <!-- Concave Socket Rim Gradient -->
+      <linearGradient id="socket-rim" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#000000" stop-opacity="0.55"/>
+        <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+        <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      </linearGradient>
+
+      <!-- Mitosis Hyperbolic Tension Bridge: Organic Liquid Meniscus Silver -> Waist -> Molten Amber -->
+      <linearGradient id="mitosis-bridge-fill" x1="0%" y1="50%" x2="100%" y2="50%">
+        <stop offset="0%" stop-color="#DCE4F0" stop-opacity="0"/>
+        <stop offset="10%" stop-color="#D5DFEE" stop-opacity="0.88"/>
+        <stop offset="28%" stop-color="#98A5B9" stop-opacity="0.72"/>
+        <stop offset="50%" stop-color="#8A909B" stop-opacity="0.58"/>
+        <stop offset="72%" stop-color="#D69C3E" stop-opacity="0.78"/>
+        <stop offset="90%" stop-color="#FBBB50" stop-opacity="0.92"/>
+        <stop offset="100%" stop-color="#FBBB50" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="mitosis-bridge-specular" x1="0%" y1="50%" x2="100%" y2="50%">
+        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+        <stop offset="14%" stop-color="#FFFFFF" stop-opacity="0.78"/>
+        <stop offset="35%" stop-color="#E7EEF8" stop-opacity="0.48"/>
+        <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.82"/>
+        <stop offset="68%" stop-color="#FDE09E" stop-opacity="0.55"/>
+        <stop offset="86%" stop-color="#FFF5DA" stop-opacity="0.84"/>
+        <stop offset="100%" stop-color="#FFF5DA" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="mitosis-bridge-shadow" x1="0%" y1="50%" x2="100%" y2="50%">
+        <stop offset="0%" stop-color="#0E1117" stop-opacity="0"/>
+        <stop offset="18%" stop-color="#141820" stop-opacity="0.58"/>
+        <stop offset="50%" stop-color="#090B0F" stop-opacity="0.42"/>
+        <stop offset="82%" stop-color="#3B2307" stop-opacity="0.58"/>
+        <stop offset="100%" stop-color="#3B2307" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <main class="companion" id="companion" data-compact="true" data-mode="idle" data-state="unknown" aria-label="Hoop 任务方向">
+    <!-- 1. Compact / Header Surface (Idle, Setup, Resolved, Expanded/Panel Header) -->
+    <header class="topbar" id="topbar">
       <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
-          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
-          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
-        </svg>
-        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
+        <span class="droplet-slot" aria-hidden="true">
+          <svg class="mercury-droplet" id="directionRing" data-state="unknown" viewBox="0 0 28 28" width="22" height="22">
+            <!-- Recessed glass socket -->
+            <circle class="droplet-socket" cx="14" cy="14" r="12.5"/>
+            <circle class="droplet-socket-rim" cx="14" cy="14" r="12.1"/>
+            <!-- 3D Liquid Mercury Sphere -->
+            <g class="droplet-core">
+              <circle class="droplet-body" cx="14" cy="14" r="9.4"/>
+              <circle class="droplet-caustic" cx="14" cy="14" r="9.4"/>
+              <!-- Crisp studio specular crescent -->
+              <path class="droplet-specular" d="M8.5 10.6C9.6 7.8 12.6 6.4 15.8 7.0C13.1 7.9 10.9 9.7 9.5 12.2C8.9 11.9 8.3 11.3 8.5 10.6Z"/>
+              <!-- Secondary micro pinpoint -->
+              <circle class="droplet-pinpoint" cx="17.2" cy="8.7" r="0.85"/>
+              <!-- Subsurface rim bounce -->
+              <path class="droplet-bounce" d="M10.6 19.8C13.6 21.4 17.7 20.5 19.8 17.5C18.2 20.8 14.0 22.3 10.6 19.8Z"/>
+            </g>
+          </svg>
+        </span>
+        <span class="status-copy">
+          <strong id="statusTitle">Hoop · 连接中</strong>
+          <small id="contextLabel">读取当前项目</small>
+        </span>
       </button>
+
+      <!-- Setup Capsule Embedded Glass CTA -->
+      <button class="capsule-cta" id="setupPillAction" hidden>选项目</button>
+
+      <!-- Ultra-subtle spatial settings trigger -->
       <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
         <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
     </header>
+
+    <!-- 2. Drift Mitosis Squircle Surface (~424x168px) -->
+    <section class="drift-stage" id="driftStage" hidden aria-label="方向偏航提醒">
+      <div class="mitosis-header">
+        <div class="mitosis-pole mitosis-origin">
+          <svg class="mercury-droplet pole-droplet" data-variant="silver" viewBox="0 0 28 28" width="22" height="22" aria-hidden="true">
+            <circle class="droplet-socket" cx="14" cy="14" r="12.5"/>
+            <circle class="droplet-socket-rim" cx="14" cy="14" r="12.1"/>
+            <g class="droplet-core">
+              <circle class="droplet-body" cx="14" cy="14" r="9.4"/>
+              <circle class="droplet-caustic" cx="14" cy="14" r="9.4"/>
+              <path class="droplet-specular" d="M8.5 10.6C9.6 7.8 12.6 6.4 15.8 7.0C13.1 7.9 10.9 9.7 9.5 12.2C8.9 11.9 8.3 11.3 8.5 10.6Z"/>
+              <circle class="droplet-pinpoint" cx="17.2" cy="8.7" r="0.85"/>
+              <path class="droplet-bounce" d="M10.6 19.8C13.6 21.4 17.7 20.5 19.8 17.5C18.2 20.8 14.0 22.3 10.6 19.8Z"/>
+            </g>
+          </svg>
+          <span class="pole-label">原方向</span>
+        </div>
+
+        <!-- Organic Hyperbolic Concave-Waist Liquid Tension Bridge -->
+        <div class="mitosis-bridge" aria-hidden="true">
+          <svg class="tension-bridge-svg" viewBox="0 0 132 22" preserveAspectRatio="none">
+            <!-- Organic meniscus hyperbolic body tapering smoothly at both poles -->
+            <path class="bridge-body" d="M2 11 C7 6.5 16 6.2 28 7.6 C42 9.1 54 9.8 66 9.8 C78 9.8 90 9.1 104 7.6 C116 6.2 125 6.5 130 11 C125 15.5 116 15.8 104 14.4 C90 12.9 78 12.2 66 12.2 C54 12.2 42 12.9 28 14.4 C16 15.8 7 15.5 2 11 Z"/>
+            <!-- Razor-thin upper specular flow filament -->
+            <path class="bridge-specular" d="M8 9.6 C18 7.8 38 9.6 66 10.2 C94 9.6 114 7.8 124 9.6"/>
+            <!-- Subtle dark underside contour for 3D volume -->
+            <path class="bridge-shadow" d="M10 12.6 C20 14.0 40 12.4 66 11.9 C92 12.4 112 14.0 122 12.6"/>
+          </svg>
+        </div>
+
+        <div class="mitosis-pole mitosis-drift">
+          <span class="pole-label pole-label-drift" id="driftPoleLabel">检测到偏航</span>
+          <svg class="mercury-droplet pole-droplet" data-variant="amber" viewBox="0 0 28 28" width="22" height="22" aria-hidden="true">
+            <circle class="droplet-socket" cx="14" cy="14" r="12.5"/>
+            <circle class="droplet-socket-rim" cx="14" cy="14" r="12.1"/>
+            <g class="droplet-core">
+              <circle class="droplet-body" cx="14" cy="14" r="9.4"/>
+              <circle class="droplet-caustic" cx="14" cy="14" r="9.4"/>
+              <path class="droplet-specular" d="M8.5 10.6C9.6 7.8 12.6 6.4 15.8 7.0C13.1 7.9 10.9 9.7 9.5 12.2C8.9 11.9 8.3 11.3 8.5 10.6Z"/>
+              <circle class="droplet-pinpoint" cx="17.2" cy="8.7" r="0.85"/>
+              <path class="droplet-bounce" d="M10.6 19.8C13.6 21.4 17.7 20.5 19.8 17.5C18.2 20.8 14.0 22.3 10.6 19.8Z"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <p class="difference" id="difference"></p>
+
+      <div class="sculpt-actions" role="group" aria-label="方向处理操作">
+        <button class="sculpt-btn sculpt-btn-primary" id="actionPullBack" data-decision="stay">
+          <span>拉回</span><kbd>1</kbd>
+        </button>
+        <button class="sculpt-btn" id="actionCompareToggle" type="button" aria-expanded="false" aria-controls="compareDrawer">
+          <span>对比</span><kbd>2</kbd>
+        </button>
+        <button class="sculpt-btn" id="actionSayWord" type="button">
+          <span>说一句</span><kbd>3</kbd>
+        </button>
+      </div>
+
+      <!-- Inline Compare Drawer (toggled via 对比 2) -->
+      <div class="compare-drawer" id="compareDrawer" hidden>
+        <div class="compare-grid">
+          <div class="evidence-col">
+            <span class="eyebrow">你的要求</span>
+            <blockquote id="humanDirection"></blockquote>
+          </div>
+          <div class="evidence-col">
+            <span class="eyebrow eyebrow-amber">助手的回复</span>
+            <blockquote id="agentDirection"></blockquote>
+          </div>
+        </div>
+        <div class="compare-footer">
+          <button class="sculpt-btn sculpt-btn-compact" data-decision="compare">先比较两种方案</button>
+          <button class="text-button ignore-btn" data-decision="ignore">这次忽略</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Drift Input Surface (~424x56px, single-line concave glass groove + ⌘↵) -->
+    <form class="drift-input-bar" id="driftInputBar" hidden aria-label="输入纠偏要求">
+      <svg class="mercury-droplet input-droplet" data-variant="amber" viewBox="0 0 28 28" width="22" height="22" aria-hidden="true">
+        <circle class="droplet-socket" cx="14" cy="14" r="12.5"/>
+        <circle class="droplet-socket-rim" cx="14" cy="14" r="12.1"/>
+        <g class="droplet-core">
+          <circle class="droplet-body" cx="14" cy="14" r="9.4"/>
+          <circle class="droplet-caustic" cx="14" cy="14" r="9.4"/>
+          <path class="droplet-specular" d="M8.5 10.6C9.6 7.8 12.6 6.4 15.8 7.0C13.1 7.9 10.9 9.7 9.5 12.2C8.9 11.9 8.3 11.3 8.5 10.6Z"/>
+          <circle class="droplet-pinpoint" cx="17.2" cy="8.7" r="0.85"/>
+          <path class="droplet-bounce" d="M10.6 19.8C13.6 21.4 17.7 20.5 19.8 17.5C18.2 20.8 14.0 22.3 10.6 19.8Z"/>
+        </g>
+      </svg>
+      <div class="groove-field">
+        <input id="driftInput" type="text" autocomplete="off" placeholder="说一句纠偏要求，回车发送…" aria-label="纠偏要求" />
+      </div>
+      <button class="mirror-send-btn" id="driftSendButton" type="submit" aria-label="发送纠偏要求">
+        <span>发送</span><kbd>⌘↵</kbd>
+      </button>
+    </form>
+
+    <!-- 4. Expanded Main View (Setup Flow & Task Detail / Receipt) -->
     <div id="mainView" class="main-view" hidden>
       <section id="setupView" hidden>
         <h1>连接 Codex</h1>
-        <p class="intro">选择项目，连接一个用于检查的模型。</p>
+        <p class="intro">选择工作项目并连接检查模型，日常静默驻留，仅在方向偏离时提醒。</p>
         <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
         <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
         <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
@@ -44,22 +258,24 @@
         <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
         <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
         <p class="status-detail" id="statusDetail" role="status"></p>
-        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
-        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
-        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
-        <div id="directionCard" class="direction-card" hidden>
-          <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+        <button class="text-button accent-link" id="connectModel" hidden>连接检查模型</button>
+        <button class="text-button accent-link" id="retryCheck" hidden>重新检查这条回复</button>
+        <button class="text-button accent-link" id="resumeTask" hidden>继续观察此任务</button>
+        <section id="receipt" class="receipt" hidden aria-live="polite">
+          <strong id="receiptTitle"></strong>
+          <p id="receiptDetail"></p>
+          <details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details>
+          <button class="text-button accent-link" id="copyAgain" hidden>复制纠正内容</button>
+        </section>
+        <div class="task-footer">
+          <button class="text-button" id="quickPause">暂停观察</button>
+          <span id="lastSeen"></span>
+          <button class="text-button" id="collapseButton">收起</button>
         </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
-        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
       </section>
     </div>
+
+    <!-- 5. Secondary Spatial Glass Panels -->
     <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
       <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
       <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
@@ -74,6 +290,7 @@
       <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
       <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
     </section>
+
     <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
       <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
       <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
@@ -81,6 +298,7 @@
       <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
       <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
     </section>
+
     <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
       <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
       <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
@@ -95,6 +313,7 @@
         <p class="setup-footnote">连接测试使用固定示例。</p>
       </form>
     </section>
+
     <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
       <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
       <p class="panel-intro" id="sessionsScope"></p>
@@ -102,6 +321,7 @@
       <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
       <div id="sessionList"></div>
     </section>
+
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
   <script type="module" src="./overlay.js"></script>
