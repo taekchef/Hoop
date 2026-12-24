@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { cleanText } from "./utils.mjs";
@@ -20,6 +21,12 @@ function settingsPath(projectDir) {
 
 function keychainAccount(projectDir) {
   return crypto.createHash("sha256").update(path.resolve(projectDir)).digest("hex").slice(0, 20);
+}
+
+function localKeyPath(projectDir) {
+  const baseDir = process.env.HOOP_CONFIG_DIR
+    || (process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "hoop") : path.join(os.homedir(), ".config", "hoop"));
+  return path.join(baseDir, "keys", `${keychainAccount(projectDir)}.key`);
 }
 
 function sanitizeSettings(value = {}) {
@@ -49,7 +56,13 @@ export function loadAnalyzerSettings(projectDir) {
 
 async function readApiKey(projectDir) {
   if (process.env.HOOP_ANALYZER_API_KEY) return process.env.HOOP_ANALYZER_API_KEY;
-  if (process.platform !== "darwin") return "";
+  if (process.platform !== "darwin") {
+    try {
+      return fs.readFileSync(localKeyPath(projectDir), "utf8").trim();
+    } catch {
+      return "";
+    }
+  }
   try {
     const { stdout } = await execFileAsync("/usr/bin/security", [
       "find-generic-password", "-w", "-s", "com.taekchef.Hoop.analyzer", "-a", keychainAccount(projectDir)
@@ -62,7 +75,15 @@ async function readApiKey(projectDir) {
 
 async function writeApiKey(projectDir, apiKey) {
   if (!apiKey) return;
-  if (process.platform !== "darwin") throw new Error("Set HOOP_ANALYZER_API_KEY on this system instead of storing the key in a file.");
+  if (process.platform !== "darwin") {
+    const file = localKeyPath(projectDir);
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    const temporary = `${file}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(temporary, `${apiKey}\n`, { encoding: "utf8", mode: 0o600 });
+    fs.chmodSync(temporary, 0o600);
+    fs.renameSync(temporary, file);
+    return;
+  }
   try {
     await execFileAsync("/usr/bin/security", [
       "add-generic-password", "-U", "-s", "com.taekchef.Hoop.analyzer", "-a", keychainAccount(projectDir), "-w", apiKey
@@ -75,7 +96,12 @@ async function writeApiKey(projectDir, apiKey) {
 
 export async function getAnalyzerConfig(projectDir) {
   const settings = loadAnalyzerSettings(projectDir);
-  return { ...settings, hasApiKey: Boolean(await readApiKey(projectDir)), keyStorage: process.platform === "darwin" ? "keychain" : "environment", usage: usageReport(projectDir) };
+  const keyStorage = process.platform === "darwin"
+    ? "keychain"
+    : process.env.HOOP_ANALYZER_API_KEY
+      ? "environment"
+      : "local-file";
+  return { ...settings, hasApiKey: Boolean(await readApiKey(projectDir)), keyStorage, usage: usageReport(projectDir) };
 }
 
 export async function saveAnalyzerConfig(projectDir, input = {}) {

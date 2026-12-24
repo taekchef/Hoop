@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import test from "node:test";
-import { codexEvent, readCodexEvents, ingestCodexEvents, createCodexObserver } from "../src/integrations/codex-observer.mjs";
+import { codexEvent, readCodexEvents, ingestCodexEvents, createCodexObserver, discoverCodexProjects } from "../src/integrations/codex-observer.mjs";
 import { getState, checkDirection, configureAnalyzer, decide, setIntent, setMuted } from "../src/core/service.mjs";
 
 const message = (role, text) => ({ type: "response_item", timestamp: new Date().toISOString(), payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
@@ -213,4 +213,57 @@ test("observer coalesces process replies, checks completion, and resumes known o
   fs.writeFileSync(olderFile, JSON.stringify({ type: "session_meta", payload: { id: "older", cwd: root, source: "vscode" } }) + "\n" + JSON.stringify(message("user", "继续修复旧任务。")) + "\n");
   await eventually(() => getState(root, "older").mission.raw);
   assert.equal(resumed.status().sessions, 2, "an active older task must be discovered without restarting");
+});
+
+test("observer accepts non-cli/vscode Codex sources and checks recent sessions older than 10 minutes", async (t) => {
+  const root = workspace(t);
+  const sessionsRoot = path.join(root, "codex-sessions");
+  const now = new Date();
+  const folder = path.join(sessionsRoot, String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0"));
+  fs.mkdirSync(folder, { recursive: true });
+
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+  const oldMsg = (role, text) => ({ type: "response_item", timestamp: twoHoursAgo, payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
+
+  const desktopFile = path.join(folder, "rollout-desktop.jsonl");
+  fs.writeFileSync(desktopFile, [
+    JSON.stringify({ type: "session_meta", payload: { id: "desktop-task", cwd: root, source: "desktop" } }),
+    JSON.stringify(oldMsg("user", "保持原有导航结构。")),
+    JSON.stringify(oldMsg("assistant", "我会保持原有导航结构。"))
+  ].join("\n") + "\n");
+
+  const execFile = path.join(folder, "rollout-exec.jsonl");
+  fs.writeFileSync(execFile, [
+    JSON.stringify({ type: "session_meta", payload: { id: "exec-task", cwd: root, source: "exec" } }),
+    JSON.stringify(oldMsg("user", "修复构建脚本。"))
+  ].join("\n") + "\n");
+
+  const subagentFile = path.join(folder, "rollout-subagent.jsonl");
+  fs.writeFileSync(subagentFile, [
+    JSON.stringify({ type: "session_meta", payload: { id: "sub-task", cwd: root, source: "subagent" } }),
+    JSON.stringify(oldMsg("user", "内部子任务。"))
+  ].join("\n") + "\n");
+
+  const discovered = await discoverCodexProjects(sessionsRoot);
+  assert.equal(discovered.length, 1);
+  assert.equal(discovered[0].path, fs.realpathSync(root));
+
+  const previous = process.env.HOOP_ANALYZER_API_KEY;
+  process.env.HOOP_ANALYZER_API_KEY = "test-only";
+  t.after(() => { if (previous === undefined) delete process.env.HOOP_ANALYZER_API_KEY; else process.env.HOOP_ANALYZER_API_KEY = previous; });
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    requests++;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ status: "aligned", score: 0.96, confidence: 0.92 }) } }] }));
+  });
+  await configureAnalyzer(root, { mode: "model", model: "test-only", endpoint: "https://example.invalid/v1" });
+
+  const observer = createCodexObserver(root, { sessionsRoot, debounceMs: 0 });
+  t.after(() => observer.close());
+  observer.setEnabled(true);
+  await eventually(() => getState(root, "desktop-task").status === "aligned");
+  assert.equal(observer.status().sessions, 2);
+  assert.equal(requests, 1, "a 2-hour-old session must be checked instead of skipped by a 10-minute cutoff");
+  assert.equal(getState(root, "exec-task").mission.raw, "修复构建脚本。");
+  assert.equal(getState(root, "sub-task").mission.raw, "");
 });

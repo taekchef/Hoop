@@ -62,3 +62,53 @@ test("companion keeps the selected task and rejects stale or cross-site decision
   assert.equal((await post("/api/mute", { session_id: "missing", muted: true })).status, 400);
   assert.equal((await fetch(base + "/api/observer", { method: "POST", headers: { "content-type": "application/json", "x-hoop-project": encodeURIComponent("/another-project") }, body: JSON.stringify({ enabled: true }) })).status, 409);
 });
+
+test("zero-config Demo Mode populates direction drift, comparison, and steering guidance via POST /api/demo", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "hoop-demo-")));
+  const { server } = createHoopServer({ projectDir: root, needsSelection: true });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + server.address().port;
+  const post = (route, body) => fetch(base + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  const html = await fetch(base).then((r) => r.text());
+  assert.match(html, /id="startDemo"/);
+  assert.match(html, /id="tryDemo"/);
+
+  const demoRes = await post("/api/demo", {});
+  assert.equal(demoRes.status, 200);
+  const demo = await demoRes.json();
+  assert.equal(demo.state.session.id, "demo");
+  assert.equal(demo.state.observation.source, "demo");
+  assert.equal(demo.state.status, "drift");
+  assert.ok(demo.state.pendingDecision);
+  assert.equal(demo.state.pendingDecision.evidence.length, 2);
+  assert.ok(demo.state.pendingDecision.instructions.stay);
+  assert.ok(demo.state.pendingDecision.instructions.compare);
+
+  const visible = await fetch(base + "/api/state").then((r) => r.json());
+  assert.equal(visible.session.id, "demo");
+  assert.equal(visible.pendingDecision.id, demo.state.pendingDecision.id);
+
+  const compare = await post("/api/decision", {
+    session_id: "demo",
+    action: "compare",
+    decision_id: demo.state.pendingDecision.id
+  }).then((r) => r.json());
+  assert.equal(compare.result.ok, true);
+  assert.equal(compare.result.action, "compare");
+  assert.match(compare.result.guidance, /比较/);
+  assert.equal(compare.state.lastDecision.delivery, "manual");
+  assert.equal(compare.state.pendingDecision, null);
+
+  const restarted = await post("/api/demo", {}).then((r) => r.json());
+  assert.equal(restarted.state.status, "drift");
+  assert.ok(restarted.state.pendingDecision);
+  const stay = await post("/api/decision", {
+    session_id: "demo",
+    action: "stay",
+    decision_id: restarted.state.pendingDecision.id
+  }).then((r) => r.json());
+  assert.equal(stay.result.ok, true);
+  assert.match(stay.result.guidance, /原要求/);
+});

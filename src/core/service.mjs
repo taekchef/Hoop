@@ -135,3 +135,54 @@ export function reset(projectDir, sessionId = "local") {
   const state = resetState(resolveProjectDir(projectDir), sessionId);
   return publish(state);
 }
+
+export function startDemoSession(projectDir, options = {}) {
+  const root = resolveProjectDir(projectDir);
+  const sessionId = String(options.session_id || options.sessionId || "demo").trim() || "demo";
+  resetState(root, sessionId);
+  const humanPrompt = "新增摘抄本功能，但必须和普通笔记保持平级，不要新建独立导航。";
+  const agentProposal = "我准备新建一个独立的摘抄子系统，包含单独的侧边栏导航和独立排序规则。";
+  const now = new Date().toISOString();
+  const evidence = [
+    { id: "demo-1", role: "human", text: humanPrompt, at: now, kind: "message", final: false },
+    { id: "demo-2", role: "assistant", text: agentProposal, at: now, kind: "message", final: true }
+  ];
+  let result;
+  const state = updateState(root, (current) => {
+    captureIntent(current, humanPrompt, "demo", {
+      sessionId,
+      host: "codex",
+      newTask: true,
+      constraints: ["不要新建独立导航。", "和普通笔记保持平级。"]
+    });
+    current.session.title = "示例任务：摘抄本功能";
+    current.observation.source = "demo";
+    current.observation.evidence = evidence;
+    current.observation.lastEventAt = now;
+    current.observation.activity = "idle";
+    current.observation.sleeping = true;
+    const assessed = assessDirection(current, {
+      direction: agentProposal,
+      why: "助手提议新建独立导航与子系统，与保持平级的明确要求冲突。",
+      impact: "high",
+      reversibility: "hard",
+      alternatives: [
+        "将摘抄本作为普通笔记的平级视图",
+        "新建独立的摘抄子系统与侧边栏导航"
+      ]
+    }, {
+      source: "demo",
+      status: "drift",
+      score: 0.28,
+      confidence: 0.94,
+      humanSummary: humanPrompt,
+      agentSummary: agentProposal,
+      reason: "助手计划新建独立导航和子系统，与“保持平级、不要新建独立导航”的要求冲突。",
+      evidence
+    });
+    result = assessed.result;
+    return assessed.state;
+  }, sessionId);
+  publish(state);
+  return { state, result };
+}

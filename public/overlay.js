@@ -81,7 +81,7 @@ function render() {
   text("setupProject", system.project.needsSelection ? "选择项目" : system.project.name);
   text("setupModelSummary", modeled ? config.model : "连接模型");
   text("startObserver", !system.observer.available ? "请先在 Codex 中开始一个任务" : system.project.needsSelection ? "选择工作项目" : modeled ? "开始观察此项目" : "连接模型并开始");
-  text("taskHost", system.project.name + " · " + hostName(state.session.host));
+  text("taskHost", system.project.name + " · " + (state.observation.source === "demo" ? "示例模式" : hostName(state.session.host)));
   text("sessionsButton", system.selection?.pending ? "观察任务 · " + system.selection.pending + " 条提醒" : "观察任务");
   text("statusDetail", status.detail);
   text("taskStatus", status.title);
@@ -90,6 +90,7 @@ function render() {
   $("connectModel").hidden = !observing || modeled || attention;
   $("retryCheck").hidden = !observing || state.muted || !modeled || !independent || status.ring !== "unknown" || !state.observation.evidence.some((e) => e.role === "assistant");
   $("resumeTask").hidden = !observing || !state.muted;
+  $("tryDemo").hidden = attention || (hasTask && modeled && state.observation.source !== "demo");
   text("quickPause", observing ? "暂停观察" : "继续观察");
   $("directionCard").hidden = !attention;
   if (attention) {
@@ -154,7 +155,7 @@ async function openModel(start = false) {
     $("analyzerModel").value = preset ? "deepseek-v4-flash" : config.model;
     $("analyzerKey").value = "";
     $("analyzerKey").placeholder = config.hasApiKey ? "已保存；留空表示不修改" : "填写此接口的密钥";
-    text("keyStorage", config.keyStorage === "keychain" ? "密钥保存在这台 Mac 的钥匙串中。" : "本系统通过 HOOP_ANALYZER_API_KEY 环境变量提供密钥。");
+    text("keyStorage", config.keyStorage === "keychain" ? "密钥保存在这台 Mac 的钥匙串中。" : config.keyStorage === "local-file" ? "密钥以仅当前用户可读权限（0600）保存在本地，也支持通过 HOOP_ANALYZER_API_KEY 环境变量提供。" : "本系统通过 HOOP_ANALYZER_API_KEY 环境变量提供密钥。");
     text("analyzerStatus", "");
     text("saveModel", start ? "连接并开始观察" : "连接并保存");
     text("modelScope", `${system.project.name} · 使用自己的密钥，按实际用量付费。${start ? "开始后会发送本项目的有限任务摘录。" : "只在已开启观察的项目中检查。"}`);
@@ -186,7 +187,22 @@ async function toggleObserver(enabled) {
 }
 function prepareDecision(action) {
   if (busy || !state.pendingDecision) return;
-  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
+  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && ["codex-local", "demo"].includes(state.observation.source) });
+}
+async function startDemo() {
+  if (busy) return;
+  busy = true;
+  try {
+    const payload = await api("/api/demo", {});
+    state = payload.state;
+    system = await api("/api/system");
+    lastAttention = "";
+    expanded = true;
+    panel();
+    renderSystem();
+    toast("已进入示例模式，可体验方向提醒与纠正流程。");
+  } catch (e) { toast(e.message); }
+  finally { busy = false; render(); }
 }
 async function copyGuidance(value) {
   try {
@@ -248,6 +264,7 @@ $("nativePicker").onclick = () => window.webkit.messageHandlers.projectPicker.po
 $("quitNative").hidden = !window.webkit?.messageHandlers?.quit;
 $("quitNative").onclick = () => window.webkit.messageHandlers.quit.postMessage({});
 $("startObserver").onclick = () => system.project.needsSelection ? void openProject() : config?.mode === "model" && config.hasApiKey ? void toggleObserver(true) : void openModel(true);
+$("startDemo").onclick = $("tryDemo").onclick = () => void startDemo();
 $("observerToggle").onchange = (event) => void toggleObserver(event.target.checked);
 $("analyzerEntry").onclick = $("connectModel").onclick = () => void openModel();
 $("setupModel").onclick = () => void openModel();
