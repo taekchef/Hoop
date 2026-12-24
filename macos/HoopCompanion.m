@@ -117,7 +117,7 @@
 }
 
 - (void)makeWindow {
-  NSSize size = NSMakeSize(104, 104);
+  NSSize size = NSMakeSize(196, 56);
   self.window = [[HoopPanel alloc]
     initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
@@ -131,7 +131,7 @@
   self.window.floatingPanel = YES;
   self.window.level = NSFloatingWindowLevel;
   self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  self.window.minSize = NSMakeSize(72, 72);
+  self.window.minSize = NSMakeSize(80, 36);
   self.window.delegate = self;
 
   NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
@@ -159,7 +159,7 @@
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   self.glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
   self.glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  self.glassView.cornerRadius = 44;
+  self.glassView.cornerRadius = 20;
   self.glassView.style = NSGlassEffectViewStyleRegular;
   self.webView.frame = self.glassView.bounds;
   self.glassView.contentView = self.webView;
@@ -264,9 +264,10 @@
   }
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
+    CGFloat contentWidth = [message.body[@"width"] doubleValue];
     CGFloat contentHeight = [message.body[@"height"] doubleValue];
-    CGFloat height = MAX(72, MIN(676, contentHeight + 16));
-    CGFloat width = MAX(72, MIN(560, [message.body[@"width"] doubleValue] + 16));
+    CGFloat width = MAX(80, MIN(560, contentWidth + 16));
+    CGFloat height = MAX(36, MIN(676, contentHeight + 16));
     BOOL transparentShell = [message.body[@"transparentShell"] boolValue];
     [self applyTransparentShell:transparentShell];
     if (!transparentShell && [message.body[@"cornerRadius"] isKindOfClass:NSNumber.class]) {

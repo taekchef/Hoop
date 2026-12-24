@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#08090d" />
-  <meta name="description" content="Hoop — 无矩形真变形光学悬浮仪，只在助手写偏时轻声提醒。" />
+  <meta name="description" content="Hoop — ChatGPT Mini 风格极简全圆角悬浮胶囊，只在助手写偏时轻声提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
@@ -13,178 +13,99 @@
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-state="dormant" data-view="setup" data-shell="transparent" aria-label="Hoop">
+  <main class="companion" id="companion" data-state="dormant" data-view="setup" data-shell="native" aria-label="Hoop">
     <!-- Floating Toast (detached micro-pill) -->
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
     <!-- ====================================================================
-         FORM 1 / 2 / 5: Pure Circular Floating Orb (88x88, Zero Rectangle)
-         Used by: idle / listening / aligned / paused / setup / resolved
+         UNIFIED MINI PILL (Pure Full-Pill Capsule: setup / calm / checking / resolved)
+         Zero giant orb, zero rectangular card — state expressed purely through
+         hairline glow, breathing micro-dot, subtle tint, and width/height morph.
          ==================================================================== -->
-    <section class="orb-stage" id="orbStage" data-state="dormant">
-      <div class="orb-wrap">
-        <div class="orb-body" id="orbBody" data-state="dormant" aria-label="Hoop 光环">
-          <div class="orb-bloom" aria-hidden="true"></div>
-          <svg class="hoop-ring" id="directionRing" data-state="dormant" viewBox="0 0 120 120" aria-hidden="true">
-            <defs>
-              <linearGradient id="gradOuterSilver" x1="18" y1="16" x2="102" y2="104" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
-                <stop offset="56%" stop-color="#d8dde8" stop-opacity="0.9" />
-                <stop offset="100%" stop-color="#8b92a3" stop-opacity="0.7" />
-              </linearGradient>
-              <linearGradient id="gradOuterEmerald" x1="20" y1="18" x2="100" y2="102" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#a7f3d0" />
-                <stop offset="52%" stop-color="#34d399" />
-                <stop offset="100%" stop-color="#10b981" />
-              </linearGradient>
-              <linearGradient id="gradInnerSilver" x1="34" y1="30" x2="86" y2="90" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#e5e9f2" stop-opacity="0.9" />
-                <stop offset="100%" stop-color="#7c8396" stop-opacity="0.65" />
-              </linearGradient>
-              <linearGradient id="gradInnerListening" x1="32" y1="28" x2="88" y2="92" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ffffff" />
-                <stop offset="48%" stop-color="#bae6fd" />
-                <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.58" />
-              </linearGradient>
-              <linearGradient id="gradInnerEmerald" x1="32" y1="28" x2="88" y2="92" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#d1fae5" />
-                <stop offset="50%" stop-color="#6ee7b7" />
-                <stop offset="100%" stop-color="#34d399" />
-              </linearGradient>
-              <filter id="orbGlow" x="-30%" y="-30%" width="160%" height="160%">
-                <feGaussianBlur stdDeviation="2.4" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
+    <section class="pill-stage" id="pillStage" data-state="dormant" data-view="setup">
+      <div class="mini-pill" id="miniPill" data-state="dormant" data-view="setup">
+        <div class="pill-shimmer" aria-hidden="true"></div>
+        <div class="pill-bloom" aria-hidden="true"></div>
 
-            <circle class="ring-reticle" cx="60" cy="60" r="45" />
-            <circle class="ring-wave" cx="60" cy="60" r="38" />
+        <!-- Minimal 9px Breathing Status Dot -->
+        <span class="status-dot" id="statusDot" data-state="dormant" aria-hidden="true"></span>
 
-            <!-- Outer Concentric Arc -->
-            <g class="ring-outer-group">
-              <circle class="ring-outer-halo" cx="60" cy="60" r="38.5" pathLength="360" stroke-dasharray="254 106" />
-              <circle class="ring-outer" cx="60" cy="60" r="38.5" pathLength="360" stroke-dasharray="254 106" />
-            </g>
-
-            <!-- Inner Dynamic Arc -->
-            <g class="ring-inner-group">
-              <circle class="ring-inner-halo" cx="60" cy="60" r="25" pathLength="360" stroke-dasharray="228 132" />
-              <circle class="ring-inner" cx="60" cy="60" r="25" pathLength="360" stroke-dasharray="228 132" />
-              <circle class="ring-orbit-node" cx="60" cy="35" r="2.1" />
-            </g>
-
-            <circle class="ring-core-dot" cx="60" cy="60" r="2.1" />
-          </svg>
+        <!-- Cold-Start / Setup Content (~260x44, cornerRadius: 22) -->
+        <div class="setup-inline" id="setupView" hidden>
+          <button class="micro-pill is-white" id="chooseProject" type="button">选项目</button>
+          <button class="micro-pill is-dark" id="startDemoButton" type="button">看示例</button>
         </div>
 
-        <!-- Hover-only perimeter micro-triggers (invisible at rest to preserve pure circle) -->
-        <button class="orb-micro is-settings" id="settingsButton" type="button" aria-label="设置" title="设置" aria-controls="settingsPanel" aria-expanded="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="4" y1="8" x2="20" y2="8" />
-            <circle cx="9" cy="8" r="2.2" fill="currentColor" stroke="none" />
-            <line x1="4" y1="16" x2="20" y2="16" />
-            <circle cx="15" cy="16" r="2.2" fill="currentColor" stroke="none" />
-          </svg>
-        </button>
-        <button class="orb-micro is-memory" id="memoryQuickButton" type="button" aria-label="已记住的规矩" title="已记住的规矩" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
-          <span class="memory-dot" id="memoryDot" hidden></span>
-        </button>
-      </div>
-
-      <!-- Form 2: Cold-Start / Setup Detached Micro-Pills (12px below orb, zero container box) -->
-      <div class="detached-row setup-pills" id="setupView" hidden>
-        <button class="micro-pill is-white" id="chooseProject" type="button">选项目</button>
-        <button class="micro-pill is-dark" id="startDemoButton" type="button">看示例</button>
-      </div>
-
-      <!-- Optional Calm Action Micro-Pills (only when model/retry/resume needed) -->
-      <div class="detached-row calm-pills" id="calmActionPills" hidden>
-        <button class="micro-pill is-white" id="connectModel" type="button" hidden>填密钥</button>
-        <button class="micro-pill is-white" id="retryCheck" type="button" hidden>重试</button>
-        <button class="micro-pill is-white" id="resumeTask" type="button" hidden>恢复</button>
-      </div>
-
-      <!-- Form 5: Resolved Detached Micro-Pill (10px below emerald orb) -->
-      <div class="resolved-stack" id="receipt" hidden aria-live="polite">
-        <div class="micro-pill is-dark is-badge" id="receiptBadge">
-          <span class="badge-dot" aria-hidden="true"></span>
-          <span id="receiptTitle">已拉回</span>
+        <!-- Calm / Listening / Aligned / Paused Content (~148-184x40, cornerRadius: 20) -->
+        <div class="calm-inline" id="calmView" hidden>
+          <span class="project-name" id="projectPillName">Hoop</span>
+          <div class="calm-actions" id="calmActionPills" hidden>
+            <button class="micro-pill is-white is-compact" id="connectModel" type="button" hidden>填密钥</button>
+            <button class="micro-pill is-white is-compact" id="retryCheck" type="button" hidden>重试</button>
+            <button class="micro-pill is-white is-compact" id="resumeTask" type="button" hidden>恢复</button>
+          </div>
         </div>
-        <div class="detached-row resolved-actions" id="resolvedActions" hidden>
-          <button class="micro-pill is-dark is-tiny" id="copyAgain" type="button" hidden>复制</button>
-          <button class="micro-pill is-dark is-tiny" id="demoReplayResolved" type="button" hidden>重播</button>
-          <button class="micro-pill is-dark is-tiny" id="demoExitResolved" type="button" hidden>退出</button>
+
+        <!-- Resolved Content (~156-220x42, cornerRadius: 21) -->
+        <div class="resolved-inline" id="receipt" hidden aria-live="polite">
+          <span class="resolved-label" id="receiptTitle">已拉回</span>
+          <div class="resolved-actions" id="resolvedActions" hidden>
+            <button class="micro-pill is-dark is-tiny" id="copyAgain" type="button" hidden>复制</button>
+            <button class="micro-pill is-dark is-tiny" id="demoReplayResolved" type="button" hidden>重播</button>
+            <button class="micro-pill is-dark is-tiny" id="demoExitResolved" type="button" hidden>退出</button>
+          </div>
+        </div>
+
+        <!-- Minimal Right-Edge Triggers (always subtle in setup; hover-revealed in calm) -->
+        <div class="pill-tools" id="pillTools">
+          <button class="pill-icon-btn is-memory" id="memoryQuickButton" type="button" aria-label="已记住的规矩" title="已记住的规矩" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+            <span class="memory-dot" id="memoryDot" hidden></span>
+          </button>
+          <button class="pill-icon-btn is-settings" id="settingsButton" type="button" aria-label="设置" title="设置" aria-controls="settingsPanel" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="4" y1="8" x2="20" y2="8" />
+              <circle cx="9" cy="8" r="2.2" fill="currentColor" stroke="none" />
+              <line x1="4" y1="16" x2="20" y2="16" />
+              <circle cx="15" cy="16" r="2.2" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         FORM 3 & 4: ChatGPT Mini Ultra-Thin Full-Pill Capsules (9999px radius)
-         - Drift capsule: 500x64 (cornerRadius: 32)
-         - In-place Spotlight input capsule: 440x56 (cornerRadius: 28)
+         DRIFT & IN-PLACE INPUT MINI PILLS (Pure Full-Pill Capsules, 9999px)
+         - Drift capsule: 500x58 (cornerRadius: 29)
+         - In-place ChatGPT Mini input pill: 440x48 (cornerRadius: 24)
          ==================================================================== -->
     <section class="drift-stage" id="directionCard" hidden aria-label="方向偏离提醒">
       <div class="drift-capsule" id="driftCapsule">
         <div class="drift-bloom" aria-hidden="true"></div>
 
-        <!-- Zone 1 (Left): 44px Living Dual-Arc Broken/Eccentric Hoop Ring -->
-        <div class="drift-ring-zone" aria-hidden="true">
-          <svg class="drift-ring" id="driftRing" viewBox="0 0 64 64">
-            <defs>
-              <linearGradient id="driftOuterSilver" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
-                <stop offset="60%" stop-color="#d2d8e4" stop-opacity="0.86" />
-                <stop offset="100%" stop-color="#8b92a3" stop-opacity="0.65" />
-              </linearGradient>
-              <linearGradient id="driftInnerAmber" x1="16" y1="12" x2="52" y2="48" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#fde68a" />
-                <stop offset="46%" stop-color="#e59352" />
-                <stop offset="100%" stop-color="#f97316" />
-              </linearGradient>
-              <filter id="driftGlow" x="-35%" y="-35%" width="170%" height="170%">
-                <feGaussianBlur stdDeviation="2" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-            <g class="d-outer-group">
-              <circle class="d-outer-halo" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
-              <circle class="d-outer" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
-            </g>
-            <g class="d-inner-group">
-              <circle class="d-inner-halo" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
-              <circle class="d-inner" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
-            </g>
-            <g class="d-spark-group">
-              <circle class="d-spark-halo" cx="46.5" cy="19" r="4.8" />
-              <circle class="d-spark" cx="46.5" cy="19" r="2" />
-            </g>
+        <!-- Minimal 18px Warm Amber Micro-Indicator (subtle arc + glowing dot) -->
+        <div class="drift-indicator" aria-hidden="true">
+          <svg class="micro-arc" viewBox="0 0 20 20">
+            <circle class="micro-arc-track" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="62 38" />
+            <circle class="micro-arc-core" cx="10" cy="10" r="3.4" />
           </svg>
         </div>
 
-        <!-- Zone 2 (Middle): Two-Line Ultra-Concise Comparison (click opens Detail Overlay) -->
+        <!-- Middle: Two-Line Ultra-Readable Comparison (click opens Detail Overlay) -->
         <button class="drift-middle" id="detailToggle" type="button" title="点击查看完整详情" aria-controls="detailPanel" aria-expanded="false">
           <span class="drift-line is-human">
-            <span class="drift-dot" aria-hidden="true"></span>
-            <span class="drift-label">你要 ·</span>
+            <span class="drift-label">你要</span>
             <span class="drift-val" id="humanDirection">平级摘录笔记本</span>
           </span>
           <span class="drift-line is-agent">
-            <span class="drift-dot" aria-hidden="true"></span>
-            <span class="drift-label">他在 ·</span>
+            <span class="drift-label">他在</span>
             <span class="drift-val" id="agentDirection">新建独立摘录系统</span>
           </span>
         </button>
 
-        <!-- Zone 3 (Right): Compact Single-Row Pill Controls -->
+        <!-- Right: Tight Single-Row Micro-Controls -->
         <div class="drift-controls">
           <button class="capsule-btn is-white" data-decision="stay" type="button" title="拉回 (1)">拉回</button>
           <button class="capsule-btn is-dark" data-decision="compare" type="button" title="对比 (2)">对比</button>
@@ -198,42 +119,11 @@
         </div>
       </div>
 
-      <!-- Form 4: In-Place ChatGPT Mini Single-Line Input Capsule (440x56, 9999px radius) -->
+      <!-- In-Place ChatGPT Mini Single-Line Input Capsule (440x48, cornerRadius: 24) -->
       <div class="spotlight-pill" id="spotlightBar" hidden>
         <div class="spotlight-bloom" aria-hidden="true"></div>
-        <button class="spotlight-ring-btn" id="spotlightBack" type="button" title="返回偏离提醒 (Esc)" aria-label="返回偏离提醒 (Esc)">
-          <svg class="mini-ring" viewBox="0 0 64 64" aria-hidden="true">
-            <defs>
-              <linearGradient id="miniOuterSilver" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
-                <stop offset="60%" stop-color="#d2d8e4" stop-opacity="0.86" />
-                <stop offset="100%" stop-color="#8b92a3" stop-opacity="0.65" />
-              </linearGradient>
-              <linearGradient id="miniInnerAmber" x1="16" y1="12" x2="52" y2="48" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#fde68a" />
-                <stop offset="46%" stop-color="#e59352" />
-                <stop offset="100%" stop-color="#f97316" />
-              </linearGradient>
-              <filter id="miniGlow" x="-35%" y="-35%" width="170%" height="170%">
-                <feGaussianBlur stdDeviation="1.8" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-            <g class="d-outer-group">
-              <circle class="m-outer-halo" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
-              <circle class="m-outer" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
-            </g>
-            <g class="d-inner-group">
-              <circle class="m-inner-halo" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
-              <circle class="m-inner" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
-            </g>
-            <g class="d-spark-group">
-              <circle class="m-spark" cx="46.5" cy="19" r="2.2" />
-            </g>
-          </svg>
+        <button class="spotlight-dot-btn" id="spotlightBack" type="button" title="返回偏离提醒 (Esc)" aria-label="返回偏离提醒 (Esc)">
+          <span class="status-dot is-amber" aria-hidden="true"></span>
         </button>
         <input id="customSteering" class="spotlight-input" type="text" placeholder="补充一句给助手的话…" autocomplete="off" />
         <button class="spotlight-pin" id="retainRuleToggle" type="button" role="switch" aria-checked="false" title="顺便记住这条规矩" aria-label="顺便记住这条规矩">
@@ -252,8 +142,8 @@
     </section>
 
     <!-- ====================================================================
-         FORM 6: On-Demand Control Center Panels (312px wide, 24px radius)
-         Only shown on explicit user click; ← 返回 collapses immediately.
+         ON-DEMAND CONTROL CENTER PANELS (308px wide, 24px radius)
+         Only expanded on explicit click; ← 返回 immediately collapses to pill.
          ==================================================================== -->
 
     <!-- Panel: Drift Full Detail -->

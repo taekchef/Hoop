@@ -145,7 +145,7 @@ function computeMorphSpec() {
     const panelEl = $(activePanel);
     const measured = panelEl ? panelEl.scrollHeight + 2 : 300;
     return {
-      width: 312,
+      width: 308,
       height: Math.min(620, Math.max(160, measured)),
       cornerRadius: 24,
       transparentShell: false
@@ -154,25 +154,29 @@ function computeMorphSpec() {
 
   if (view === "drift") {
     if (spotlightOpen) {
-      return { width: 440, height: 56, cornerRadius: 28, transparentShell: false };
+      return { width: 440, height: 48, cornerRadius: 24, transparentShell: false };
     }
-    return { width: 500, height: 64, cornerRadius: 32, transparentShell: false };
+    return { width: 500, height: 58, cornerRadius: 29, transparentShell: false };
   }
 
+  const pillEl = $("miniPill");
+  const measuredWidth = pillEl ? Math.ceil(pillEl.getBoundingClientRect().width) : 0;
+
   if (view === "setup") {
-    return { width: 184, height: 128, cornerRadius: 0, transparentShell: true };
+    const width = Math.max(240, Math.min(300, measuredWidth || 260));
+    return { width, height: 44, cornerRadius: 22, transparentShell: false };
   }
 
   if (view === "resolved") {
-    return { width: 168, height: 128, cornerRadius: 0, transparentShell: true };
+    const width = Math.max(156, Math.min(260, measuredWidth || 168));
+    return { width, height: 42, cornerRadius: 21, transparentShell: false };
   }
 
-  // Pure circular orb (idle / listening / aligned / paused)
+  // Resting / listening / aligned / paused mini pill
   const hasCalmPills = !$("calmActionPills").hidden;
-  if (hasCalmPills) {
-    return { width: 156, height: 128, cornerRadius: 0, transparentShell: true };
-  }
-  return { width: 88, height: 88, cornerRadius: 44, transparentShell: false };
+  const fallbackWidth = hasCalmPills ? 228 : 168;
+  const width = Math.max(140, Math.min(280, measuredWidth || fallbackWidth));
+  return { width, height: 40, cornerRadius: 20, transparentShell: false };
 }
 
 function sizeNative() {
@@ -180,7 +184,7 @@ function sizeNative() {
   const view = companion.dataset.view || "setup";
   const showPanel = Boolean(activePanel);
 
-  $("orbStage").hidden = showPanel || view === "drift";
+  $("pillStage").hidden = showPanel || view === "drift";
   $("directionCard").hidden = showPanel || view !== "drift";
 
   const spec = computeMorphSpec();
@@ -302,22 +306,24 @@ function render() {
   const receipt = status.receipt;
   const showSetup = !demoMode && !observing && !hasTask;
 
-  // Determine morph form & optical ring state
+  // Determine morph form & minimal state styling
   const view = showSetup ? "setup" : attention ? "drift" : receipt ? "resolved" : "calm";
   const ringState = showSetup ? "dormant" : status.ring;
 
   $("companion").dataset.state = ringState;
   $("companion").dataset.view = view;
-  $("orbStage").dataset.state = ringState;
-  $("orbBody").dataset.state = ringState;
-  $("directionRing").dataset.state = ringState;
+  $("pillStage").dataset.state = ringState;
+  $("pillStage").dataset.view = view;
+  $("miniPill").dataset.state = ringState;
+  $("miniPill").dataset.view = view;
+  $("statusDot").dataset.state = ringState;
 
   window.webkit?.messageHandlers?.status?.postMessage({ title: status.compact, attention, observing });
 
-  // Perimeter hover micro-trigger for rules memory
+  // Rules memory quick trigger (hidden in setup)
   $("memoryQuickButton").hidden = showSetup;
 
-  // Form 2: Cold-Start / Setup detached pills
+  // Setup inline controls
   $("setupView").hidden = !showSetup;
   if (showSetup) {
     if (currentSystem.project.needsSelection) {
@@ -329,7 +335,16 @@ function render() {
     }
   }
 
-  // Form 1: Optional calm action micro-pills (only shown if action required)
+  // Calm / Resting mini pill content (project short name + optional inline action)
+  const showCalm = view === "calm";
+  $("calmView").hidden = !showCalm;
+  if (showCalm) {
+    const projectLabel = currentSystem.project.needsSelection
+      ? "Hoop"
+      : (currentSystem.project.name || "Hoop");
+    text("projectPillName", ringState === "paused" ? `${projectLabel} · 已暂停` : projectLabel);
+  }
+
   const needConnect = !demoMode && observing && !modeled && !attention && !showSetup && !receipt;
   const needRetry = !demoMode && observing && !currentState.muted && modeled && independent && status.ring === "unknown" && currentState.observation.evidence.some((e) => e.role === "assistant") && !attention && !showSetup && !receipt;
   const needResume = !demoMode && observing && currentState.muted && !attention && !showSetup && !receipt;
@@ -789,9 +804,11 @@ $("spotlightSend").onclick = () => prepareDecision("stay");
 $("customSteering").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.isComposing) {
     event.preventDefault();
+    event.stopPropagation();
     prepareDecision("stay");
   } else if (event.key === "Escape") {
     event.preventDefault();
+    event.stopPropagation();
     setSpotlight(false);
   }
 });
