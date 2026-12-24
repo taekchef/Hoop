@@ -7,17 +7,14 @@ let state;
 let system;
 let config;
 let connected = false;
-let expanded = true;
 let activePanel = "";
 let busy = false;
 let toastTimer;
 let lastAttention = "";
 let lastNativeSize = "";
-let previousReceipt;
 let lastRetainedRule = false;
 let retainRuleActive = false;
 let spotlightOpen = false;
-let detailOpen = false;
 let sessions = [];
 let modelStartsObserver = false;
 let changingProject = false;
@@ -141,22 +138,58 @@ function toast(message) {
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2200);
 }
 
+function computeMorphSpec() {
+  const view = $("companion").dataset.view || "setup";
+
+  if (activePanel) {
+    const panelEl = $(activePanel);
+    const measured = panelEl ? panelEl.scrollHeight + 2 : 300;
+    return {
+      width: 312,
+      height: Math.min(620, Math.max(160, measured)),
+      cornerRadius: 24,
+      transparentShell: false
+    };
+  }
+
+  if (view === "drift") {
+    if (spotlightOpen) {
+      return { width: 500, height: 128, cornerRadius: 0, transparentShell: true };
+    }
+    return { width: 500, height: 76, cornerRadius: 38, transparentShell: false };
+  }
+
+  if (view === "setup") {
+    return { width: 196, height: 152, cornerRadius: 0, transparentShell: true };
+  }
+
+  if (view === "resolved") {
+    return { width: 180, height: 150, cornerRadius: 0, transparentShell: true };
+  }
+
+  // Pure circular orb (idle / listening / aligned / paused)
+  const hasCalmPills = !$("calmActionPills").hidden;
+  if (hasCalmPills) {
+    return { width: 164, height: 152, cornerRadius: 0, transparentShell: true };
+  }
+  return { width: 108, height: 108, cornerRadius: 54, transparentShell: false };
+}
+
 function sizeNative() {
   const companion = $("companion");
-  const compact = !activePanel && !expanded;
-  companion.dataset.compact = String(compact);
-  $("compactPill").hidden = !compact;
-  $("compactPill").setAttribute("aria-expanded", String(!compact));
-  $("mainView").hidden = Boolean(activePanel) || compact;
-
   const view = companion.dataset.view || "setup";
-  const width = compact ? 240 : (!activePanel && ["setup", "calm", "resolved"].includes(view) ? 296 : 320);
-  const content = activePanel ? $(activePanel) : (compact ? $("compactPill") : $("mainView"));
-  const height = compact ? 46 : Math.min(620, Math.max(180, content.scrollHeight + 2));
-  const size = width + ":" + height;
-  if (size !== lastNativeSize) {
-    window.webkit?.messageHandlers?.resize?.postMessage({ height, width });
-    lastNativeSize = size;
+  const showPanel = Boolean(activePanel);
+
+  $("orbStage").hidden = showPanel || view === "drift";
+  $("directionCard").hidden = showPanel || view !== "drift";
+
+  const spec = computeMorphSpec();
+  companion.dataset.shell = spec.transparentShell ? "transparent" : "native";
+
+  const signature = `${spec.width}:${spec.height}:${spec.cornerRadius}:${spec.transparentShell}`;
+  if (signature !== lastNativeSize) {
+    window.webkit?.messageHandlers?.resize?.postMessage(spec);
+    lastNativeSize = signature;
   }
 }
 
@@ -167,14 +200,6 @@ function setSpotlight(open) {
   if (spotlightOpen) {
     requestAnimationFrame(() => $("customSteering").focus());
   }
-  sizeNative();
-}
-
-function setDetail(open) {
-  detailOpen = Boolean(open);
-  $("detailDrawer").hidden = !detailOpen;
-  $("detailToggle").setAttribute("aria-expanded", String(detailOpen));
-  $("detailToggle").textContent = detailOpen ? "收起 ⌄" : "详情 ›";
   sizeNative();
 }
 
@@ -189,6 +214,7 @@ function panel(name = "", remember = true) {
   activePanel = name;
   panels.forEach((p) => { p.hidden = p.id !== name; });
   $("settingsButton").setAttribute("aria-expanded", String(name === "settingsPanel"));
+  $("detailToggle").setAttribute("aria-expanded", String(name === "detailPanel"));
   if (name === "memoryPanel") renderMemory();
   sizeNative();
   if (name) $(name).querySelector("button")?.focus();
@@ -207,24 +233,6 @@ function relativeTime(value) {
   return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
 
-function compactSummary(ring, currentSystem, hasTask, isConnected) {
-  if (!isConnected) return "连接已断开";
-  if (currentSystem.project.needsSelection) return "Hoop · 选择项目";
-  const prefix = currentSystem.project.name;
-  const map = {
-    drift: "方向偏了",
-    fork: "方向分叉",
-    aligned: "方向一致",
-    resolved: "已拉回",
-    listening: "正在检查",
-    awaiting: "等待送达",
-    paused: "已暂停",
-    dormant: hasTask ? "待命中" : "等待任务",
-    unknown: "等待检查"
-  };
-  return `${prefix} · ${map[ring] || "待命中"}`;
-}
-
 function formatModelSummary(cfg) {
   if (!cfg) return { text: "DeepSeek · 去填密钥", ready: false };
   const isDeepseek = !cfg.model || cfg.endpoint === "https://api.deepseek.com" || cfg.model.includes("deepseek");
@@ -237,6 +245,7 @@ function renderMemory() {
   const current = activeState();
   const rules = current?.memory?.rules || [];
   $("memoryDot").hidden = rules.length === 0;
+  text("rulesSummary", `${rules.length} 条`);
 
   const list = $("memoryList");
   if (!list) return;
@@ -245,7 +254,7 @@ function renderMemory() {
   if (!rules.length) {
     const empty = document.createElement("div");
     empty.className = "memory-empty";
-    empty.textContent = "还没有记住的规矩。说一句时点亮图钉，以后助手就会沿用。";
+    empty.textContent = "还没有记住的规矩。补充指令时点亮图钉，以后助手就会沿用。";
     list.append(empty);
     sizeNative();
     return;
@@ -292,74 +301,43 @@ function render() {
   const receipt = status.receipt;
   const showSetup = !demoMode && !observing && !hasTask;
 
-  // Determine active HUD view & optical ring state
+  // Determine morph form & optical ring state
   const view = showSetup ? "setup" : attention ? "drift" : receipt ? "resolved" : "calm";
   const ringState = showSetup ? "dormant" : status.ring;
 
   $("companion").dataset.state = ringState;
   $("companion").dataset.view = view;
-  $("heroStage").dataset.state = ringState;
+  $("orbStage").dataset.state = ringState;
+  $("orbBody").dataset.state = ringState;
   $("directionRing").dataset.state = ringState;
-  $("compactRing").dataset.state = ringState;
 
-  text("compactLabel", compactSummary(ringState, currentSystem, hasTask, isConnected));
   window.webkit?.messageHandlers?.status?.postMessage({ title: status.compact, attention, observing });
 
-  // Frameless corner chrome
-  $("projectPill").hidden = showSetup;
-  text("projectPillName", currentSystem.project.name || "Hoop");
-  $("demoExitChip").hidden = !demoMode;
+  // Perimeter hover micro-trigger for rules memory
   $("memoryQuickButton").hidden = showSetup;
 
-  // Views visibility
+  // Form 2: Cold-Start / Setup detached pills
   $("setupView").hidden = !showSetup;
-  $("taskView").hidden = showSetup;
-
-  // Setup View
   if (showSetup) {
     if (currentSystem.project.needsSelection) {
-      text("setupHint", "选个项目，开始盯着");
-      text("chooseProject", "选择项目");
+      text("chooseProject", "选项目");
     } else if (!modeled) {
-      text("setupHint", `${currentSystem.project.name} · 填个密钥即可开始`);
-      text("chooseProject", "配置模型");
+      text("chooseProject", "配模型");
     } else {
-      text("setupHint", `${currentSystem.project.name} · 已就绪`);
-      text("chooseProject", "开始盯着");
+      text("chooseProject", "开始");
     }
   }
 
-  // Calm / Aligned / Listening / Paused View
-  $("calmState").hidden = attention || Boolean(receipt);
-  if (!showSetup && !attention && !receipt) {
-    const anchor = conciseLine(currentState.session.title || currentState.mission.summary || currentState.mission.raw);
-    const goalEl = $("missionGoal");
-    if (anchor) {
-      goalEl.textContent = anchor;
-      goalEl.hidden = false;
-    } else {
-      goalEl.hidden = true;
-    }
+  // Form 1: Optional calm action micro-pills (only shown if action required)
+  const needConnect = !demoMode && observing && !modeled && !attention && !showSetup && !receipt;
+  const needRetry = !demoMode && observing && !currentState.muted && modeled && independent && status.ring === "unknown" && currentState.observation.evidence.some((e) => e.role === "assistant") && !attention && !showSetup && !receipt;
+  const needResume = !demoMode && observing && currentState.muted && !attention && !showSetup && !receipt;
+  $("connectModel").hidden = !needConnect;
+  $("retryCheck").hidden = !needRetry;
+  $("resumeTask").hidden = !needResume;
+  $("calmActionPills").hidden = !(needConnect || needRetry || needResume);
 
-    const label = ringState === "aligned"
-      ? "方向一致"
-      : ringState === "listening"
-        ? "正在检查"
-        : ringState === "paused"
-          ? "已暂停"
-          : !hasTask
-            ? "等待任务"
-            : status.compact;
-    text("taskStatus", label);
-  }
-
-  $("connectModel").hidden = demoMode || !observing || modeled || attention;
-  $("retryCheck").hidden = demoMode || !observing || currentState.muted || !modeled || !independent || status.ring !== "unknown" || !currentState.observation.evidence.some((e) => e.role === "assistant");
-  $("resumeTask").hidden = demoMode || !observing || !currentState.muted;
-  $("idleDemoButton").hidden = demoMode || attention || Boolean(receipt) || hasTask;
-
-  // Drift / Fork View
-  $("directionCard").hidden = !attention;
+  // Form 3 & 4: Dynamic Island Drift Capsule + Detached Spotlight Pill
   if (attention && pending) {
     text("humanDirection", pending.humanShort || conciseLine(pending.humanDirection));
     text("agentDirection", pending.agentShort || conciseLine(pending.agentDirection));
@@ -368,45 +346,35 @@ function render() {
     text("agentFull", pending.agentDirection || "");
     if (pending.id !== lastAttention) {
       lastAttention = pending.id;
-      expanded = true;
       $("customSteering").value = "";
       setRetainRule(false);
       setSpotlight(false);
-      setDetail(false);
     }
+  } else if (spotlightOpen) {
+    spotlightOpen = false;
+    $("spotlightBar").hidden = true;
+    $("sayToggleButton").setAttribute("aria-expanded", "false");
   }
 
-  // Auto-collapse when live receipt is delivered
-  if (!demoMode && receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) {
-    expanded = false;
-  }
-  previousReceipt = receipt;
-
-  // Resolved Receipt View
-  $("receipt").hidden = !receipt || attention;
-  if (receipt && !attention) {
+  // Form 5: Resolved emerald orb + detached micro-pill
+  $("receipt").hidden = !receipt || attention || showSetup;
+  if (receipt && !attention && !showSetup) {
     const isIgnored = receipt.delivery === "not-required";
     const isManual = receipt.delivery === "manual";
     const title = isIgnored
       ? "已忽略"
       : isManual
-        ? "已复制指令"
-        : "已拉回";
-    const sub = lastRetainedRule
-      ? "已记住这条规矩"
-      : isIgnored
-        ? "这次保持安静"
-        : isManual
-          ? "粘贴到 Codex 即可生效"
-          : "方向已对齐，继续盯着";
-
+        ? "已复制"
+        : lastRetainedRule
+          ? "已拉回 · 已记住"
+          : "已拉回";
     text("receiptTitle", title);
-    text("receiptDetail", sub);
 
-    $("copyAgain").hidden = demoMode || !receipt.guidance || receipt.delivery === "received";
+    const showCopy = !demoMode && Boolean(receipt.guidance) && receipt.delivery !== "received";
+    $("copyAgain").hidden = !showCopy;
     $("demoReplayResolved").hidden = !demoMode;
     $("demoExitResolved").hidden = !demoMode;
-    $("receiptCollapse").hidden = demoMode;
+    $("resolvedActions").hidden = !(showCopy || demoMode);
   }
 
   document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !isConnected; });
@@ -437,7 +405,6 @@ async function loadSystem() {
   if (system && next.project.path !== system.project.path) {
     [state, config] = await Promise.all([api("/api/state"), api("/api/analyzer")]);
     panel();
-    expanded = !next.observer.enabled;
     lastAttention = "";
   }
   system = next;
@@ -451,9 +418,7 @@ function startDemo() {
   lastRetainedRule = false;
   demoState = createDemoState(preservedRules);
   lastAttention = "";
-  expanded = true;
   setSpotlight(false);
-  setDetail(false);
   setRetainRule(false);
   panel();
   render();
@@ -464,11 +429,9 @@ function exitDemo() {
   lastRetainedRule = false;
   lastAttention = "";
   setSpotlight(false);
-  setDetail(false);
   setRetainRule(false);
   panel();
   if (state && system) {
-    expanded = true;
     renderSystem();
   } else {
     render();
@@ -538,7 +501,6 @@ async function openProject() {
 async function toggleObserver(enabled) {
   try {
     system.observer = await api("/api/observer", { enabled });
-    expanded = true;
     renderSystem();
     panel();
   } catch (e) {
@@ -588,7 +550,6 @@ async function demoDecide(action, customNote, retainRule) {
   $("customSteering").value = "";
   setRetainRule(false);
   setSpotlight(false);
-  setDetail(false);
   render();
 }
 
@@ -629,9 +590,7 @@ async function submitDecision(target) {
     $("customSteering").value = "";
     setRetainRule(false);
     setSpotlight(false);
-    setDetail(false);
     if (target.manual && payload.result.guidance) await copyGuidance(payload.result.guidance);
-    expanded = target.action !== "ignore" && state.lastDecision?.delivery !== "received";
     panel();
     render();
   } catch (e) {
@@ -687,7 +646,6 @@ async function chooseProject(path) {
     await api("/api/project", { path });
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
     lastAttention = "";
-    expanded = true;
     panel();
     renderSystem();
     window.webkit?.messageHandlers?.projectSelected?.postMessage(system.project.path);
@@ -789,7 +747,6 @@ async function selectSession(id) {
   try {
     state = await api("/api/session", { session_id: id });
     system = await api("/api/system");
-    expanded = true;
     panel();
     render();
   } catch (e) {
@@ -801,33 +758,15 @@ async function selectSession(id) {
 // Event Bindings
 // ============================================================================
 
-const collapse = () => {
-  expanded = false;
-  panel();
-  render();
-};
-
-$("compactPill").onclick = () => {
-  expanded = true;
-  panel();
-  render();
-};
-
-$("projectPill").onclick = () => {
-  if (!demoMode) collapse();
-};
-
-$("calmCollapseButton").onclick = collapse;
-$("receiptCollapse").onclick = collapse;
-
 $("memoryQuickButton").onclick = () => {
   if (activePanel === "memoryPanel") {
     backPanel();
     return;
   }
-  expanded = true;
   panel("memoryPanel");
 };
+
+$("rulesEntry").onclick = () => panel("memoryPanel");
 
 $("settingsButton").onclick = () => {
   if (activePanel === "settingsPanel") {
@@ -835,13 +774,12 @@ $("settingsButton").onclick = () => {
     return;
   }
   if (system) {
-    expanded = true;
     panel("settingsPanel");
     if (!demoMode) void loadSystem().catch((e) => toast(e.message));
   }
 };
 
-$("detailToggle").onclick = () => setDetail(!detailOpen);
+$("detailToggle").onclick = () => panel("detailPanel");
 $("sayToggleButton").onclick = () => setSpotlight(!spotlightOpen);
 $("retainRuleToggle").onclick = () => setRetainRule(!retainRuleActive);
 $("spotlightSend").onclick = () => prepareDecision("stay");
@@ -849,14 +787,15 @@ $("customSteering").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.isComposing) {
     event.preventDefault();
     prepareDecision("stay");
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    setSpotlight(false);
   }
 });
 
 $("startDemoButton").onclick = startDemo;
-$("idleDemoButton").onclick = startDemo;
 $("settingsDemoEntry").onclick = startDemo;
 $("demoReplayResolved").onclick = startDemo;
-$("demoExitChip").onclick = exitDemo;
 $("demoExitResolved").onclick = exitDemo;
 
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = backPanel; });
@@ -951,21 +890,25 @@ $("tasksEntry").onclick = async () => {
 $("sessionSearch").oninput = renderSessions;
 $("followTasks").onclick = () => void selectSession("");
 
-// Keyboard shortcuts: 1 (stay), 2 (compare), 3 (ignore), Esc (close spotlight / back / collapse)
+// Keyboard shortcuts: 1 (拉回), 2 (对比), 3 (展开/收起 Spotlight 输入胶囊), Esc (返回 / 收起 / 忽略)
 document.addEventListener("keydown", (event) => {
   if (busy && activePanel === "analyzerPanel" && event.key === "Escape") {
     event.preventDefault();
     return;
   }
   if (event.key === "Escape") {
-    if (activePanel) backPanel();
-    else if (spotlightOpen) setSpotlight(false);
-    else if (detailOpen) setDetail(false);
-    else {
-      expanded = false;
-      panel();
+    if (activePanel) {
+      backPanel();
+      return;
     }
-    render();
+    if (spotlightOpen) {
+      setSpotlight(false);
+      return;
+    }
+    if (!$("directionCard").hidden) {
+      prepareDecision("ignore");
+      return;
+    }
     return;
   }
 
@@ -974,7 +917,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (!activePanel && expanded && !$("directionCard").hidden) {
+  if (!activePanel && !$("directionCard").hidden) {
     if (event.key === "1") {
       event.preventDefault();
       prepareDecision("stay");
@@ -983,7 +926,7 @@ document.addEventListener("keydown", (event) => {
       prepareDecision("compare");
     } else if (event.key === "3") {
       event.preventDefault();
-      prepareDecision("ignore");
+      setSpotlight(!spotlightOpen);
     }
   }
 });
@@ -993,13 +936,12 @@ window.addEventListener("resize", sizeNative);
 
 async function boot() {
   if (location.protocol === "file:") {
-    text("setupHint", "请运行 npm start 打开");
+    toast("请运行 npm start 打开");
     return;
   }
   try {
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
     connected = true;
-    expanded = true;
     renderSystem();
     const source = new EventSource("/events");
     source.onmessage = (event) => {
@@ -1020,7 +962,7 @@ async function boot() {
       if (!demoMode) render();
     }), 3000);
   } catch {
-    text("setupHint", "服务未连接 · 请先启动 Hoop");
+    toast("服务未连接 · 请先启动 Hoop");
   }
 }
 
@@ -1029,7 +971,6 @@ window.hoopNativeAction = (action) => {
   if (action === "settings") $("settingsButton").click();
   if (action === "pause") void toggleObserver(!system.observer.enabled);
   if (action === "show") {
-    expanded = true;
     panel();
     render();
   }

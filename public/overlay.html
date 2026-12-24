@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#08090d" />
-  <meta name="description" content="Hoop — 原生光学悬浮方向仪，只在助手写偏时轻声提醒。" />
+  <meta name="description" content="Hoop — 无矩形真变形光学悬浮仪，只在助手写偏时轻声提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
@@ -13,247 +13,233 @@
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="false" data-state="dormant" data-view="setup" aria-label="Hoop">
-    <!-- Floating Toast (top-center pill, never obscures ring or dock) -->
+  <main class="companion" id="companion" data-state="dormant" data-view="setup" data-shell="transparent" aria-label="Hoop">
+    <!-- Floating Toast (detached micro-pill) -->
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    <!-- Compact Dynamic Island Pill (shown only when collapsed) -->
-    <button class="compact-pill" id="compactPill" type="button" aria-expanded="false" aria-controls="mainView" hidden>
-      <span class="compact-ring-wrap" aria-hidden="true">
-        <svg class="compact-ring" id="compactRing" data-state="dormant" viewBox="0 0 28 28" width="22" height="22">
-          <circle class="c-outer" cx="14" cy="14" r="10.2" pathLength="360" stroke-dasharray="256 104" />
-          <circle class="c-inner" cx="14" cy="14" r="6.2" pathLength="360" stroke-dasharray="230 130" />
-          <circle class="c-spark" cx="19.5" cy="9" r="1.6" />
-        </svg>
-      </span>
-      <span class="compact-label" id="compactLabel">Hoop</span>
-      <span class="compact-chevron" aria-hidden="true">⌄</span>
-    </button>
+    <!-- ====================================================================
+         FORM 1 / 2 / 5: Pure Circular Floating Orb (108x108, Zero Rectangle)
+         Used by: idle / listening / aligned / paused / setup / resolved
+         ==================================================================== -->
+    <section class="orb-stage" id="orbStage" data-state="dormant">
+      <div class="orb-wrap">
+        <div class="orb-body" id="orbBody" data-state="dormant" aria-label="Hoop 光环">
+          <div class="orb-bloom" aria-hidden="true"></div>
+          <svg class="hoop-ring" id="directionRing" data-state="dormant" viewBox="0 0 120 120" aria-hidden="true">
+            <defs>
+              <linearGradient id="gradOuterSilver" x1="18" y1="16" x2="102" y2="104" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+                <stop offset="56%" stop-color="#d8dde8" stop-opacity="0.9" />
+                <stop offset="100%" stop-color="#8b92a3" stop-opacity="0.7" />
+              </linearGradient>
+              <linearGradient id="gradOuterEmerald" x1="20" y1="18" x2="100" y2="102" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#a7f3d0" />
+                <stop offset="52%" stop-color="#34d399" />
+                <stop offset="100%" stop-color="#10b981" />
+              </linearGradient>
+              <linearGradient id="gradInnerSilver" x1="34" y1="30" x2="86" y2="90" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#e5e9f2" stop-opacity="0.9" />
+                <stop offset="100%" stop-color="#7c8396" stop-opacity="0.65" />
+              </linearGradient>
+              <linearGradient id="gradInnerListening" x1="32" y1="28" x2="88" y2="92" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffffff" />
+                <stop offset="48%" stop-color="#bae6fd" />
+                <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.58" />
+              </linearGradient>
+              <linearGradient id="gradInnerEmerald" x1="32" y1="28" x2="88" y2="92" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#d1fae5" />
+                <stop offset="50%" stop-color="#6ee7b7" />
+                <stop offset="100%" stop-color="#34d399" />
+              </linearGradient>
+              <filter id="orbGlow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
 
-    <!-- Main Optical HUD -->
-    <div id="mainView" class="hud-main">
-      <!-- Frameless Corner Chrome (no header bar, no hairline) -->
-      <div class="hud-chrome" id="hudChrome">
-        <div class="chrome-left" id="chromeLeft">
-          <button class="project-pill" id="projectPill" type="button" title="收起为紧凑条" hidden>
-            <span class="project-pill-name" id="projectPillName">Hoop</span>
-          </button>
-          <button class="demo-pill" id="demoExitChip" type="button" hidden>
-            <span>示例</span>
-            <span class="pill-sep" aria-hidden="true">·</span>
-            <span>退出</span>
-          </button>
+            <circle class="ring-reticle" cx="60" cy="60" r="45" />
+            <circle class="ring-wave" cx="60" cy="60" r="38" />
+
+            <!-- Outer Concentric Arc -->
+            <g class="ring-outer-group">
+              <circle class="ring-outer-halo" cx="60" cy="60" r="38.5" pathLength="360" stroke-dasharray="254 106" />
+              <circle class="ring-outer" cx="60" cy="60" r="38.5" pathLength="360" stroke-dasharray="254 106" />
+            </g>
+
+            <!-- Inner Dynamic Arc -->
+            <g class="ring-inner-group">
+              <circle class="ring-inner-halo" cx="60" cy="60" r="25" pathLength="360" stroke-dasharray="228 132" />
+              <circle class="ring-inner" cx="60" cy="60" r="25" pathLength="360" stroke-dasharray="228 132" />
+              <circle class="ring-orbit-node" cx="60" cy="35" r="2.1" />
+            </g>
+
+            <circle class="ring-core-dot" cx="60" cy="60" r="2.1" />
+          </svg>
         </div>
 
-        <div class="chrome-right">
-          <button class="chrome-icon" id="memoryQuickButton" type="button" aria-label="已记住的规矩" title="已记住的规矩" hidden>
+        <!-- Hover-only perimeter micro-triggers (invisible at rest to preserve pure circle) -->
+        <button class="orb-micro is-settings" id="settingsButton" type="button" aria-label="设置" title="设置" aria-controls="settingsPanel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="4" y1="8" x2="20" y2="8" />
+            <circle cx="9" cy="8" r="2.2" fill="currentColor" stroke="none" />
+            <line x1="4" y1="16" x2="20" y2="16" />
+            <circle cx="15" cy="16" r="2.2" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+        <button class="orb-micro is-memory" id="memoryQuickButton" type="button" aria-label="已记住的规矩" title="已记住的规矩" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+          </svg>
+          <span class="memory-dot" id="memoryDot" hidden></span>
+        </button>
+      </div>
+
+      <!-- Form 2: Cold-Start / Setup Detached Micro-Pills (12px below orb, zero container box) -->
+      <div class="detached-row setup-pills" id="setupView" hidden>
+        <button class="micro-pill is-white" id="chooseProject" type="button">选项目</button>
+        <button class="micro-pill is-dark" id="startDemoButton" type="button">看示例</button>
+      </div>
+
+      <!-- Optional Calm Action Micro-Pills (only when model/retry/resume needed) -->
+      <div class="detached-row calm-pills" id="calmActionPills" hidden>
+        <button class="micro-pill is-white" id="connectModel" type="button" hidden>填密钥</button>
+        <button class="micro-pill is-white" id="retryCheck" type="button" hidden>重试</button>
+        <button class="micro-pill is-white" id="resumeTask" type="button" hidden>恢复</button>
+      </div>
+
+      <!-- Form 5: Resolved Detached Micro-Pill (10px below emerald orb) -->
+      <div class="resolved-stack" id="receipt" hidden aria-live="polite">
+        <div class="micro-pill is-dark is-badge" id="receiptBadge">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span id="receiptTitle">已拉回</span>
+        </div>
+        <div class="detached-row resolved-actions" id="resolvedActions" hidden>
+          <button class="micro-pill is-dark is-tiny" id="copyAgain" type="button" hidden>复制</button>
+          <button class="micro-pill is-dark is-tiny" id="demoReplayResolved" type="button" hidden>重播</button>
+          <button class="micro-pill is-dark is-tiny" id="demoExitResolved" type="button" hidden>退出</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         FORM 3 & 4: Dynamic Island Horizontal Capsule (500x76, 9999px radius)
+         + Detached Spotlight Input Capsule (400x44, 8px below)
+         ==================================================================== -->
+    <section class="drift-stage" id="directionCard" hidden aria-label="方向偏离提醒">
+      <div class="drift-capsule" id="driftCapsule">
+        <div class="drift-bloom" aria-hidden="true"></div>
+
+        <!-- Zone 1 (Left): 52px Living Dual-Arc Broken/Eccentric Hoop Ring -->
+        <div class="drift-ring-zone" aria-hidden="true">
+          <svg class="drift-ring" id="driftRing" viewBox="0 0 64 64">
+            <defs>
+              <linearGradient id="driftOuterSilver" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+                <stop offset="60%" stop-color="#d2d8e4" stop-opacity="0.86" />
+                <stop offset="100%" stop-color="#8b92a3" stop-opacity="0.65" />
+              </linearGradient>
+              <linearGradient id="driftInnerAmber" x1="16" y1="12" x2="52" y2="48" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fde68a" />
+                <stop offset="46%" stop-color="#e59352" />
+                <stop offset="100%" stop-color="#f97316" />
+              </linearGradient>
+              <filter id="driftGlow" x="-35%" y="-35%" width="170%" height="170%">
+                <feGaussianBlur stdDeviation="2" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <g class="d-outer-group">
+              <circle class="d-outer-halo" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
+              <circle class="d-outer" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
+            </g>
+            <g class="d-inner-group">
+              <circle class="d-inner-halo" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
+              <circle class="d-inner" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
+            </g>
+            <g class="d-spark-group">
+              <circle class="d-spark-halo" cx="46.5" cy="19" r="4.8" />
+              <circle class="d-spark" cx="46.5" cy="19" r="2" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- Zone 2 (Middle): Two-Line Ultra-Concise Comparison (click opens Detail Overlay) -->
+        <button class="drift-middle" id="detailToggle" type="button" title="点击查看完整详情" aria-controls="detailPanel" aria-expanded="false">
+          <span class="drift-line is-human">
+            <span class="drift-dot" aria-hidden="true"></span>
+            <span class="drift-label">你要 ·</span>
+            <span class="drift-val" id="humanDirection">平级摘录笔记本</span>
+          </span>
+          <span class="drift-line is-agent">
+            <span class="drift-dot" aria-hidden="true"></span>
+            <span class="drift-label">他在 ·</span>
+            <span class="drift-val" id="agentDirection">新建独立摘录系统</span>
+          </span>
+        </button>
+
+        <!-- Zone 3 (Right): Compact Single-Row Pill Controls -->
+        <div class="drift-controls">
+          <button class="capsule-btn is-white" data-decision="stay" type="button" title="拉回 (1)">拉回</button>
+          <button class="capsule-btn is-dark" data-decision="compare" type="button" title="对比 (2)">对比</button>
+          <button class="capsule-btn is-icon" id="sayToggleButton" type="button" aria-expanded="false" aria-controls="spotlightBar" aria-label="补充一句 (3)" title="补充一句 (3)">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-            </svg>
-            <span class="memory-dot" id="memoryDot" hidden></span>
-          </button>
-          <button class="chrome-icon" id="settingsButton" type="button" aria-label="设置" title="设置" aria-controls="settingsPanel" aria-expanded="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <line x1="4" y1="8" x2="20" y2="8" />
-              <circle cx="9" cy="8" r="2.2" fill="currentColor" stroke="none" />
-              <line x1="4" y1="16" x2="20" y2="16" />
-              <circle cx="15" cy="16" r="2.2" fill="currentColor" stroke="none" />
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
             </svg>
           </button>
+          <button class="capsule-btn is-icon is-close" data-decision="ignore" type="button" aria-label="忽略 (Esc)" title="忽略 (Esc)">×</button>
         </div>
       </div>
 
-      <!-- Hero Optical Dual-Arc Instrument Stage -->
-      <div class="hero-stage" id="heroStage" data-state="dormant" aria-hidden="true">
-        <div class="ring-bloom"></div>
-        <svg class="hoop-ring" id="directionRing" data-state="dormant" viewBox="0 0 120 120">
-          <defs>
-            <linearGradient id="gradOuterSilver" x1="18" y1="16" x2="102" y2="104" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
-              <stop offset="55%" stop-color="#d7dce6" stop-opacity="0.9" />
-              <stop offset="100%" stop-color="#8b92a3" stop-opacity="0.72" />
-            </linearGradient>
-            <linearGradient id="gradOuterAligned" x1="20" y1="18" x2="100" y2="102" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#a7f3d0" />
-              <stop offset="55%" stop-color="#34d399" />
-              <stop offset="100%" stop-color="#10b981" />
-            </linearGradient>
-            <linearGradient id="gradInnerDormant" x1="34" y1="30" x2="86" y2="90" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#b4bac8" stop-opacity="0.82" />
-              <stop offset="100%" stop-color="#5d6373" stop-opacity="0.62" />
-            </linearGradient>
-            <linearGradient id="gradInnerListening" x1="32" y1="28" x2="88" y2="92" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#f0f9ff" />
-              <stop offset="48%" stop-color="#7dd3fc" />
-              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.55" />
-            </linearGradient>
-            <linearGradient id="gradInnerAligned" x1="32" y1="28" x2="88" y2="92" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#d1fae5" />
-              <stop offset="50%" stop-color="#6ee7b7" />
-              <stop offset="100%" stop-color="#34d399" />
-            </linearGradient>
-            <linearGradient id="gradInnerDrift" x1="30" y1="26" x2="94" y2="90" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#fef08a" />
-              <stop offset="45%" stop-color="#f59e0b" />
-              <stop offset="100%" stop-color="#fb923c" />
-            </linearGradient>
-            <filter id="opticalGlow" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="2.4" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          <!-- Subtle optical instrument reticle -->
-          <circle class="ring-reticle" cx="60" cy="60" r="45.5" />
-          <circle class="ring-reticle-inner" cx="60" cy="60" r="25.5" />
-
-          <!-- Convergence shockwave (triggers on resolved) -->
-          <circle class="ring-wave" cx="60" cy="60" r="38" />
-
-          <!-- Outer Anchor Arc (always true north) -->
-          <g class="ring-outer-group">
-            <circle class="ring-outer-halo" cx="60" cy="60" r="39" pathLength="360" stroke-dasharray="254 106" />
-            <circle class="ring-outer" cx="60" cy="60" r="39" pathLength="360" stroke-dasharray="254 106" />
-          </g>
-
-          <!-- Inner Dynamic Arc (orbits / locks / separates with tension) -->
-          <g class="ring-inner-group">
-            <circle class="ring-inner-halo" cx="60" cy="60" r="25.5" pathLength="360" stroke-dasharray="228 132" />
-            <circle class="ring-inner" cx="60" cy="60" r="25.5" pathLength="360" stroke-dasharray="228 132" />
-            <circle class="ring-orbit-node" cx="60" cy="34.5" r="2.1" />
-          </g>
-
-          <!-- Calm rest / aligned core point -->
-          <circle class="ring-core-dot" cx="60" cy="60" r="2.2" />
-
-          <!-- Separation spark at drift threshold -->
-          <g class="ring-spark-group">
-            <circle class="ring-spark-halo" cx="85" cy="37" r="6.5" />
-            <circle class="ring-spark" cx="85" cy="37" r="2.6" />
-          </g>
-        </svg>
+      <!-- Form 4: Detached Spotlight Input Capsule (8px below, 400x44, 9999px radius) -->
+      <div class="spotlight-pill" id="spotlightBar" hidden>
+        <input id="customSteering" class="spotlight-input" type="text" placeholder="补充一句给助手的话…" autocomplete="off" />
+        <button class="spotlight-pin" id="retainRuleToggle" type="button" role="switch" aria-checked="false" title="顺便记住这条规矩" aria-label="顺便记住这条规矩">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 17v5" />
+            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1 1 1 0 0 1 1 1z" />
+          </svg>
+        </button>
+        <button class="spotlight-send" id="spotlightSend" type="button" title="发送并拉回" aria-label="发送并拉回">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 19V5" />
+            <path d="m6 11 6-6 6 6" />
+          </svg>
+        </button>
       </div>
+    </section>
 
-      <!-- 1. Setup View (minimal, no header/lines/forms) -->
-      <section id="setupView" class="hud-section setup-section" hidden>
-        <div class="setup-copy">
-          <div class="hud-wordmark">Hoop</div>
-          <p class="hud-hint" id="setupHint">选个项目，开始盯着</p>
+    <!-- ====================================================================
+         FORM 6: On-Demand Control Center Panels (312px wide, 24px radius)
+         Only shown on explicit user click; ← 返回 collapses immediately.
+         ==================================================================== -->
+
+    <!-- Panel: Drift Full Detail -->
+    <section class="panel" id="detailPanel" hidden aria-labelledby="detailTitle">
+      <header class="panel-header">
+        <button class="back-btn" data-close type="button">← 返回</button>
+        <h2 id="detailTitle">方向详情</h2>
+      </header>
+      <p class="detail-summary" id="difference"></p>
+      <div class="cc-group detail-group">
+        <div class="detail-pair">
+          <span class="detail-k">你要</span>
+          <p class="detail-v" id="humanFull"></p>
         </div>
-
-        <div class="hud-dock setup-dock">
-          <button class="pill-btn is-primary" id="chooseProject" type="button">选择项目</button>
-          <button class="pill-btn is-glass" id="startDemoButton" type="button">看个示例</button>
+        <div class="detail-pair is-drift">
+          <span class="detail-k">他在</span>
+          <p class="detail-v" id="agentFull"></p>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- 2. Task Views (Calm / Drift / Resolved) -->
-      <section id="taskView" class="hud-section" hidden>
-        <!-- Calm / Aligned / Listening / Paused -->
-        <div id="calmState" class="calm-section" hidden>
-          <div class="calm-copy">
-            <div class="calm-anchor" id="missionGoal" hidden></div>
-            <div class="calm-status" id="taskStatus" aria-live="polite">方向一致</div>
-          </div>
-
-          <div class="hud-dock calm-dock">
-            <button class="pill-btn is-primary" id="connectModel" type="button" hidden>填密钥</button>
-            <button class="pill-btn is-primary" id="retryCheck" type="button" hidden>重试</button>
-            <button class="pill-btn is-primary" id="resumeTask" type="button" hidden>恢复</button>
-            <button class="pill-btn is-glass" id="idleDemoButton" type="button" hidden>看个示例</button>
-            <button class="pill-btn is-glass" id="calmCollapseButton" type="button">收起</button>
-          </div>
-        </div>
-
-        <!-- Drift / Fork HUD -->
-        <div id="directionCard" class="drift-section" hidden>
-          <!-- Two-line frameless comparison -->
-          <div class="compare-lines" aria-label="方向对照">
-            <div class="compare-row is-human">
-              <span class="compare-dot" aria-hidden="true"></span>
-              <span class="compare-tag">你要</span>
-              <span class="compare-val" id="humanDirection"></span>
-            </div>
-            <div class="compare-row is-agent">
-              <span class="compare-dot" aria-hidden="true"></span>
-              <span class="compare-tag">他在</span>
-              <span class="compare-val" id="agentDirection"></span>
-              <button class="detail-trigger" id="detailToggle" type="button" aria-expanded="false" aria-controls="detailDrawer">详情 ›</button>
-            </div>
-          </div>
-
-          <!-- Progressive Disclosure Detail Drawer (collapsed by default) -->
-          <div class="detail-drawer" id="detailDrawer" hidden>
-            <p class="detail-summary" id="difference"></p>
-            <div class="detail-pair">
-              <span class="detail-k">你要</span>
-              <p class="detail-v" id="humanFull"></p>
-            </div>
-            <div class="detail-pair is-drift">
-              <span class="detail-k">他在</span>
-              <p class="detail-v" id="agentFull"></p>
-            </div>
-          </div>
-
-          <!-- On-demand Spotlight Single-Line Command Bar -->
-          <div class="spotlight-bar" id="spotlightBar" hidden>
-            <input id="customSteering" class="spotlight-input" type="text" placeholder="告诉助手怎么改…" autocomplete="off" />
-            <button class="spotlight-pin" id="retainRuleToggle" type="button" role="switch" aria-checked="false" title="顺便记住这条规矩" aria-label="顺便记住这条规矩">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 17v5" />
-                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1 1 1 0 0 1 1 1z" />
-              </svg>
-            </button>
-            <button class="spotlight-send" id="spotlightSend" type="button" title="发送并拉回" aria-label="发送并拉回">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 12h14" />
-                <path d="m13 6 6 6-6 6" />
-              </svg>
-            </button>
-          </div>
-
-          <!-- Tactile HUD Capsule Dock -->
-          <div class="hud-dock drift-dock">
-            <button class="pill-btn is-primary" data-decision="stay" type="button">
-              <span>拉回</span>
-              <kbd>1</kbd>
-            </button>
-            <button class="pill-btn is-glass" data-decision="compare" type="button">
-              <span>对比</span>
-              <kbd>2</kbd>
-            </button>
-            <button class="pill-btn is-glass is-say" id="sayToggleButton" type="button" aria-expanded="false" aria-controls="spotlightBar">
-              <svg class="say-svg" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-              <span>说一句</span>
-            </button>
-            <button class="pill-btn is-glass is-circle" data-decision="ignore" type="button" aria-label="忽略这次" title="忽略这次 (3)">×</button>
-          </div>
-        </div>
-
-        <!-- Resolved Receipt HUD -->
-        <section id="receipt" class="resolved-section" hidden aria-live="polite">
-          <div class="resolved-copy">
-            <div class="resolved-title" id="receiptTitle">已拉回</div>
-            <div class="resolved-sub" id="receiptDetail"></div>
-          </div>
-
-          <div class="hud-dock resolved-dock">
-            <button class="pill-btn is-glass" id="copyAgain" type="button" hidden>复制</button>
-            <button class="pill-btn is-primary" id="demoReplayResolved" type="button" hidden>重播</button>
-            <button class="pill-btn is-glass" id="demoExitResolved" type="button" hidden>返回</button>
-            <button class="pill-btn is-glass" id="receiptCollapse" type="button">收起</button>
-          </div>
-        </section>
-      </section>
-    </div>
-
-    <!-- Sub-panel: Rules Memory -->
+    <!-- Panel: Rules Memory -->
     <section class="panel" id="memoryPanel" hidden aria-labelledby="memoryTitle">
       <header class="panel-header">
         <button class="back-btn" data-close type="button">← 返回</button>
@@ -262,7 +248,7 @@
       <div id="memoryList" class="cc-group memory-list"></div>
     </section>
 
-    <!-- Sub-panel: Settings (Control Center style) -->
+    <!-- Panel: Settings (Control Center style) -->
     <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
       <header class="panel-header">
         <button class="back-btn" data-close type="button">← 返回</button>
@@ -298,6 +284,13 @@
             <span class="chevron" aria-hidden="true">›</span>
           </span>
         </button>
+        <button class="cc-row" id="rulesEntry" type="button">
+          <span class="cc-label">已记住的规矩</span>
+          <span class="cc-val">
+            <span id="rulesSummary">0 条</span>
+            <span class="chevron" aria-hidden="true">›</span>
+          </span>
+        </button>
         <button class="cc-row" id="settingsDemoEntry" type="button">
           <span class="cc-label">偏离示例</span>
           <span class="cc-val">
@@ -318,14 +311,14 @@
       <button class="cc-danger-btn" id="quitNative" type="button" hidden>退出 Hoop</button>
     </section>
 
-    <!-- Sub-panel: Project Selection -->
+    <!-- Panel: Project Selection -->
     <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
       <header class="panel-header">
         <button class="back-btn" data-close type="button">← 返回</button>
         <h2 id="projectTitle">选择项目</h2>
       </header>
       <div id="recentProjects" class="cc-group" aria-label="最近的项目"></div>
-      <button type="button" id="nativePicker" class="pill-btn is-glass wide" hidden>选择其他文件夹…</button>
+      <button type="button" id="nativePicker" class="panel-btn is-glass wide" hidden>选择其他文件夹…</button>
       <form id="projectForm" class="cc-form">
         <details id="projectPathDetails">
           <summary>手动输入路径</summary>
@@ -333,13 +326,13 @@
             <label for="projectPath">文件夹路径</label>
             <input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="/Users/you/projects/app" />
           </div>
-          <button class="pill-btn is-primary wide" type="submit">使用这个项目</button>
+          <button class="panel-btn is-primary wide" type="submit">使用这个项目</button>
         </details>
         <output id="projectError" class="form-status error" role="status"></output>
       </form>
     </section>
 
-    <!-- Sub-panel: Model Configuration -->
+    <!-- Panel: Model Configuration -->
     <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
       <header class="panel-header">
         <button class="back-btn" data-close type="button">← 返回</button>
@@ -373,11 +366,11 @@
           <span class="cc-meta-note" id="keyStorage"></span>
         </div>
         <output id="analyzerStatus" class="form-status" role="status"></output>
-        <button class="pill-btn is-primary wide" id="saveModel" type="submit">验证并保存</button>
+        <button class="panel-btn is-primary wide" id="saveModel" type="submit">验证并保存</button>
       </form>
     </section>
 
-    <!-- Sub-panel: Sessions -->
+    <!-- Panel: Sessions -->
     <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
       <header class="panel-header">
         <button class="back-btn" data-close type="button">← 返回</button>

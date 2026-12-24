@@ -6,56 +6,69 @@ import test from "node:test";
 import { createHoopServer } from "../src/server.mjs";
 import { checkDirection, setIntent } from "../src/core/service.mjs";
 
-test("overlay UI implements v3 Liquid Glass Optical Floating HUD without web-card clutter or wall of text", () => {
+test("overlay UI implements v4 non-rectangular floating orb + Dynamic Island capsule + native morph protocol", () => {
   const html = fs.readFileSync(new URL("../public/overlay.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../public/overlay.css", import.meta.url), "utf8");
   const js = fs.readFileSync(new URL("../public/overlay.js", import.meta.url), "utf8");
-  const svg = fs.readFileSync(new URL("../public/hoop-mark.svg", import.meta.url), "utf8");
+  const objc = fs.readFileSync(new URL("../macos/HoopCompanion.m", import.meta.url), "utf8");
 
-  // Hero optical dual-arc instrument stage (120x120 viewBox, bloom, eccentric tension, spark, convergence wave)
-  assert.match(html, /class="hero-stage"/);
+  // 1. Pure 108x108 circular orb (zero rectangular wrapper)
+  assert.match(html, /class="orb-body"/);
+  assert.match(html, /id="directionRing"/);
   assert.match(html, /viewBox="0 0 120 120"/);
-  assert.match(html, /class="ring-bloom"/);
-  assert.match(html, /class="ring-spark"/);
-  assert.match(html, /class="ring-wave"/);
-  assert.match(svg, /#f59e0b/);
+  assert.match(css, /\.companion\s*\{[\s\S]*?background:\s*transparent/);
+  assert.match(css, /\.orb-body\s*\{[\s\S]*?width:\s*108px;[\s\S]*?height:\s*108px;[\s\S]*?border-radius:\s*50%/);
+  assert.match(css, /backdrop-filter:\s*blur\(28px\)/);
 
-  // Liquid Glass capsule proportions & material + reduced-motion support
-  assert.match(css, /backdrop-filter:\s*blur\(36px\)\s*saturate\(180%\)/);
-  assert.match(css, /--radius-hud:\s*26px/);
-  assert.match(css, /width:\s*320px/);
-  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  // 2. Setup detached micro-pills (选项目 / 看示例)
+  assert.match(html, /id="setupView"/);
+  assert.match(html, /选项目/);
+  assert.match(html, /看示例/);
 
-  // Zero wall-of-text / zero permanent textarea / zero web topbar header
-  assert.doesNotMatch(html, /<textarea\b/i);
-  assert.doesNotMatch(html, /<h1\b/i);
-  assert.doesNotMatch(html, /class="topbar"/);
-
-  // Two-line frameless comparison + progressive detail disclosure + Spotlight command bar + HUD capsule dock
-  assert.match(html, /class="compare-lines"/);
-  assert.match(html, /你要/);
-  assert.match(html, /他在/);
-  assert.match(html, /id="detailToggle"/);
-  assert.match(html, /详情 ›/);
-  assert.match(html, /id="spotlightBar"/);
-  assert.match(html, /id="customSteering"/);
-  assert.match(html, /id="retainRuleToggle"/);
-  assert.match(html, /顺便记住这条规矩/);
-  assert.match(html, /class="hud-dock drift-dock"/);
+  // 3. Horizontal Dynamic Island drift capsule (500x76, 9999px radius, 3 zones, amber bloom)
+  assert.match(html, /class="drift-capsule"/);
+  assert.match(html, /class="drift-ring-zone"/);
+  assert.match(html, /你要 ·/);
+  assert.match(html, /他在 ·/);
   assert.match(html, /拉回/);
   assert.match(html, /对比/);
-  assert.match(html, /说一句/);
+  assert.match(css, /\.drift-capsule\s*\{[\s\S]*?width:\s*500px;[\s\S]*?height:\s*76px;[\s\S]*?border-radius:\s*var\(--radius-pill\)/);
+  assert.match(css, /--radius-pill:\s*9999px/);
+  assert.match(css, /#e59352/);
 
-  // Keyboard shortcuts and API contract
+  // 4. Detached Spotlight input capsule (400x44, 8px gap, 9999px radius)
+  assert.match(html, /id="spotlightBar"/);
+  assert.match(html, /placeholder="补充一句给助手的话…"/);
+  assert.match(html, /id="retainRuleToggle"/);
+  assert.match(html, /id="spotlightSend"/);
+  assert.match(css, /\.spotlight-pill\s*\{[\s\S]*?margin-top:\s*8px;[\s\S]*?width:\s*400px;[\s\S]*?height:\s*44px/);
+
+  // 5. Resolved emerald orb + detached 已拉回 pill + reduced motion
+  assert.match(html, /已拉回/);
+  assert.match(css, /#34d399/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+
+  // 6. JS morph resize protocol & keyboard shortcuts (1/2/3/Esc)
+  assert.match(js, /cornerRadius:\s*54,\s*transparentShell:\s*false/);
+  assert.match(js, /width:\s*500,\s*height:\s*76,\s*cornerRadius:\s*38,\s*transparentShell:\s*false/);
+  assert.match(js, /width:\s*500,\s*height:\s*128,\s*cornerRadius:\s*0,\s*transparentShell:\s*true/);
   assert.match(js, /retain_rule:\s*target\.retainRule/);
   assert.match(js, /if \(target\.note\) body\.note = target\.note/);
   assert.match(js, /event\.key === "1"/);
   assert.match(js, /event\.key === "2"/);
   assert.match(js, /event\.key === "3"/);
 
-  // Forbidden legacy & AI-slop copy
-  assert.doesNotMatch(html, /双弧方向伴侣|偏移对照|检查模型|工作项目|原方向 · YOU|你的原要求|填入默认指令|原任务已读取纠正内容/);
-  assert.doesNotMatch(js, /双弧方向伴侣|偏移对照|原任务已读取纠正内容/);
+  // 7. Native macOS HoopCompanion.m dynamic glassView + relaxed minSize + transparentShell
+  assert.match(objc, /@property\(strong\)\s*NSGlassEffectView\s*\*glassView;/);
+  assert.match(objc, /self\.window\.minSize\s*=\s*NSMakeSize\(72,\s*72\)/);
+  assert.match(objc, /MAX\(72,\s*MIN\(560,/);
+  assert.match(objc, /transparentShell/);
+  assert.match(objc, /self\.glassView\.hidden\s*=\s*YES/);
+  assert.match(objc, /self\.glassView\.cornerRadius\s*=/);
+
+  // 8. Zero wall-of-text / zero forbidden legacy strings + server baseline
+  assert.doesNotMatch(html, /<textarea\b/i);
+  assert.doesNotMatch(html, /<h1\b/i);
   assert.doesNotMatch(html, /dailyLimit|每天最多|sendPanel|data-host="claude"|direction-icon|distanceValue|演示一次分叉/);
   assert.match(html, /连接 Codex/);
 });

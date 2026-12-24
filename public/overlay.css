@@ -1,32 +1,32 @@
 :root {
   color-scheme: dark;
-  --glass-bg: rgba(20, 21, 26, 0.76);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-rim: rgba(255, 255, 255, 0.22);
+  --smoked-glass: rgba(18, 19, 22, 0.78);
+  --smoked-glass-strong: rgba(18, 19, 22, 0.84);
+  --glass-hairline: rgba(255, 255, 255, 0.14);
+  --glass-top-rim: rgba(255, 255, 255, 0.28);
   --glass-pill: rgba(255, 255, 255, 0.08);
-  --glass-pill-hover: rgba(255, 255, 255, 0.13);
-  --glass-pill-border: rgba(255, 255, 255, 0.11);
-  --glass-well: rgba(255, 255, 255, 0.05);
+  --glass-pill-hover: rgba(255, 255, 255, 0.14);
+  --glass-pill-border: rgba(255, 255, 255, 0.12);
 
-  --text-bright: rgba(248, 250, 252, 0.96);
-  --text-primary: rgba(241, 243, 248, 0.92);
-  --text-secondary: rgba(226, 230, 240, 0.66);
-  --text-muted: rgba(210, 216, 230, 0.44);
-  --text-faint: rgba(210, 216, 230, 0.28);
+  --text-bright: rgba(250, 251, 253, 0.96);
+  --text-primary: rgba(240, 243, 248, 0.92);
+  --text-secondary: rgba(210, 216, 228, 0.64);
+  --text-muted: rgba(194, 202, 218, 0.44);
+  --text-faint: rgba(194, 202, 218, 0.28);
 
-  --amber: #f59e0b;
-  --coral: #fb923c;
+  --amber: #e59352;
+  --amber-bright: #f59e0b;
   --emerald: #34d399;
   --emerald-soft: #6ee7b7;
   --ice: #7dd3fc;
   --danger: #f87171;
 
-  --primary-bg: rgba(248, 250, 252, 0.92);
-  --primary-hover: #ffffff;
-  --primary-text: #0f1116;
+  --white-pill-bg: rgba(248, 250, 252, 0.92);
+  --white-pill-hover: #ffffff;
+  --white-pill-text: #111318;
 
-  --radius-hud: 26px;
-  --radius-pill: 999px;
+  --radius-pill: 9999px;
+  --radius-panel: 24px;
   --radius-card: 16px;
 }
 
@@ -42,29 +42,29 @@ html,
 body {
   margin: 0;
   padding: 0;
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  font: 13px/1.42 -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
-/* Atmospheric dark macOS-wallpaper bokeh backdrop for standalone browser preview */
+/* Dark atmospheric macOS-wallpaper bokeh backdrop for standalone browser preview */
 body {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 36px 24px;
-  background-color: #07080c;
+  padding: 48px 32px;
+  background-color: #08090d;
   background-image:
-    radial-gradient(62% 52% at 24% 22%, rgba(56, 86, 138, 0.24) 0%, rgba(22, 32, 54, 0.08) 52%, transparent 100%),
-    radial-gradient(54% 48% at 78% 76%, rgba(168, 92, 34, 0.16) 0%, rgba(72, 42, 24, 0.05) 55%, transparent 100%),
-    radial-gradient(45% 40% at 72% 18%, rgba(44, 62, 92, 0.14) 0%, transparent 100%),
-    radial-gradient(100% 100% at 50% 50%, #0d1017 0%, #06070a 100%);
+    radial-gradient(58% 52% at 22% 24%, rgba(46, 72, 118, 0.26) 0%, rgba(18, 28, 48, 0.08) 54%, transparent 100%),
+    radial-gradient(50% 46% at 78% 76%, rgba(142, 76, 32, 0.18) 0%, rgba(54, 32, 18, 0.05) 56%, transparent 100%),
+    radial-gradient(40% 38% at 74% 20%, rgba(36, 54, 82, 0.16) 0%, transparent 100%),
+    radial-gradient(100% 100% at 50% 50%, #0e1119 0%, #06070a 100%);
 }
 
-/* Native macOS Liquid Glass host stays fully transparent */
+/* Native macOS WKWebView stays completely transparent */
 .native-glass,
 .native-glass body {
   background: transparent;
@@ -72,6 +72,7 @@ body {
   padding: 0;
   min-height: 0;
   align-items: flex-start;
+  justify-content: center;
 }
 
 button,
@@ -93,332 +94,122 @@ input:focus-visible,
 select:focus-visible,
 a:focus-visible,
 summary:focus-visible {
-  outline: 1.5px solid rgba(255, 255, 255, 0.36);
+  outline: 1.5px solid rgba(255, 255, 255, 0.4);
   outline-offset: 2px;
 }
 
 /* ==========================================================================
-   Liquid Glass Floating Capsule
+   Frameless Transparent Stage (ZERO Outer Rectangle!)
    ========================================================================== */
 
 .companion {
   position: relative;
-  width: 320px;
-  max-width: calc(100vw - 24px);
-  background: var(--glass-bg);
-  backdrop-filter: blur(36px) saturate(180%);
-  -webkit-backdrop-filter: blur(36px) saturate(180%);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-hud);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
-    0 28px 70px rgba(0, 0, 0, 0.65),
-    0 4px 16px rgba(0, 0, 0, 0.4);
-  overflow: hidden;
-  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
 }
 
-/* Subtle top glass refraction sheen */
-.companion::before {
+/* Floating Toast (detached micro-pill above the active shape) */
+.toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: calc(100vw - 32px);
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(18, 19, 22, 0.88);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 0.5px solid var(--glass-hairline);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-top-rim),
+    0 10px 28px rgba(0, 0, 0, 0.5);
+  color: var(--text-bright);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   FORM 1 / 2 / 5: Pure Floating Circular Orb (108x108, Zero Rectangle)
+   ========================================================================== */
+
+.orb-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+}
+
+.orb-wrap {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  display: grid;
+  place-items: center;
+}
+
+.orb-body {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: var(--smoked-glass);
+  backdrop-filter: blur(28px) saturate(175%);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  border: 0.5px solid var(--glass-hairline);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-top-rim),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.04),
+    0 22px 48px rgba(0, 0, 0, 0.58),
+    0 4px 14px rgba(0, 0, 0, 0.36);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  user-select: none;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease;
+}
+
+/* Subtle top specular arc sheen inside the orb */
+.orb-body::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto 0;
-  height: 52px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 100%);
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(80% 45% at 50% 6%, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0) 70%);
   pointer-events: none;
   z-index: 0;
 }
 
-.companion[data-view="setup"],
-.companion[data-view="calm"],
-.companion[data-view="resolved"] {
-  width: 296px;
+.native-glass .companion[data-shell="native"] .orb-body {
+  background: rgba(18, 19, 22, 0.54);
+  box-shadow: inset 0 0.5px 0 var(--glass-top-rim);
 }
 
-.companion[data-compact="true"] {
-  width: 240px;
-  border-radius: var(--radius-pill);
-}
-
-.native-glass .companion {
-  width: 100%;
-  max-width: 100%;
-  background: rgba(20, 21, 26, 0.62);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-/* ==========================================================================
-   Toast (top floating pill, never blocks ring or dock)
-   ========================================================================== */
-
-.toast {
+.orb-bloom {
   position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 30;
-  max-width: calc(100% - 28px);
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  background: rgba(16, 18, 24, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
-  color: var(--text-bright);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
-
-/* ==========================================================================
-   Compact Dynamic Island Pill
-   ========================================================================== */
-
-.compact-pill {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 44px;
-  padding: 0 14px 0 12px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-  border-radius: var(--radius-pill);
-  transition: background 140ms ease;
-}
-
-.compact-pill:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.compact-ring-wrap {
-  flex: 0 0 22px;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-}
-
-.compact-ring {
-  display: block;
-  overflow: visible;
-}
-
-.compact-ring circle {
-  fill: none;
-  stroke-linecap: round;
-}
-
-.compact-ring .c-outer {
-  stroke: rgba(235, 238, 245, 0.85);
-  stroke-width: 1.9;
-  transform-origin: 14px 14px;
-  transform: rotate(-68deg);
-}
-
-.compact-ring .c-inner {
-  stroke: rgba(160, 168, 184, 0.65);
-  stroke-width: 1.9;
-  transform-origin: 14px 14px;
-  transform: rotate(-68deg);
-  transition: transform 260ms ease, stroke 200ms ease;
-}
-
-.compact-ring .c-spark {
-  fill: #fde68a;
-  opacity: 0;
-}
-
-.compact-ring[data-state="drift"] .c-inner,
-.compact-ring[data-state="fork"] .c-inner {
-  stroke: var(--amber);
-  transform: translate(2.2px, -1.6px) rotate(-24deg);
-}
-
-.compact-ring[data-state="drift"] .c-spark,
-.compact-ring[data-state="fork"] .c-spark {
-  opacity: 1;
-}
-
-.compact-ring[data-state="aligned"] .c-outer,
-.compact-ring[data-state="aligned"] .c-inner,
-.compact-ring[data-state="resolved"] .c-outer,
-.compact-ring[data-state="resolved"] .c-inner {
-  stroke: var(--emerald);
-}
-
-.compact-ring[data-state="listening"] .c-inner {
-  stroke: var(--ice);
-}
-
-.compact-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.compact-chevron {
-  flex: 0 0 auto;
-  font-size: 13px;
-  color: var(--text-muted);
-  line-height: 1;
-}
-
-/* ==========================================================================
-   Main HUD & Frameless Corner Chrome
-   ========================================================================== */
-
-.hud-main {
-  position: relative;
-  z-index: 1;
-  padding: 12px 16px 16px;
-}
-
-.hud-chrome {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 26px;
-  gap: 8px;
-}
-
-.chrome-left,
-.chrome-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.project-pill {
-  max-width: 148px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  display: inline-flex;
-  align-items: center;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.project-pill:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-bright);
-}
-
-.project-pill-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.demo-pill {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  color: var(--text-muted);
-  font-size: 10.5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.demo-pill:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--text-primary);
-}
-
-.pill-sep {
-  opacity: 0.5;
-}
-
-.chrome-icon {
-  position: relative;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-pill);
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.chrome-icon:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-bright);
-}
-
-.chrome-icon svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.memory-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--amber);
-  box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
-}
-
-/* ==========================================================================
-   Hero Optical Dual-Arc Instrument Stage
-   ========================================================================== */
-
-.hero-stage {
-  position: relative;
-  width: 124px;
-  height: 124px;
-  margin: 2px auto 8px;
-  display: grid;
-  place-items: center;
-  user-select: none;
-}
-
-.companion[data-view="setup"] .hero-stage {
-  width: 96px;
-  height: 96px;
-  margin: 0 auto 10px;
-}
-
-.ring-bloom {
-  position: absolute;
-  inset: -42px;
+  inset: -14px;
   border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 50%, rgba(226, 232, 240, 0.08) 0%, rgba(226, 232, 240, 0) 58%);
-  transition: background 420ms ease, transform 420ms ease, opacity 320ms ease;
-  animation: bloom-breathe 5s ease-in-out infinite;
+  background: radial-gradient(circle at 50% 50%, rgba(226, 232, 240, 0.08) 0%, transparent 62%);
+  transition: background 400ms ease, opacity 300ms ease;
+  animation: bloom-breathe 4.8s ease-in-out infinite;
 }
 
 .hoop-ring {
   position: relative;
   z-index: 1;
-  width: 100%;
-  height: 100%;
+  width: 92px;
+  height: 92px;
   display: block;
   overflow: visible;
 }
@@ -430,13 +221,7 @@ summary:focus-visible {
 
 .ring-reticle {
   stroke: rgba(255, 255, 255, 0.055);
-  stroke-width: 0.75;
-}
-
-.ring-reticle-inner {
-  stroke: rgba(255, 255, 255, 0.035);
-  stroke-width: 0.65;
-  stroke-dasharray: 2 5;
+  stroke-width: 0.7;
 }
 
 .ring-wave {
@@ -446,537 +231,675 @@ summary:focus-visible {
   transform-origin: 60px 60px;
 }
 
-/* Outer Anchor Arc */
 .ring-outer-group {
   transform-origin: 60px 60px;
   transform: rotate(-68deg);
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease;
 }
 
 .ring-outer-halo {
-  stroke: rgba(255, 255, 255, 0.16);
+  stroke: rgba(255, 255, 255, 0.18);
   stroke-width: 7.5;
-  opacity: 0.25;
-  filter: url(#opticalGlow);
+  opacity: 0.28;
+  filter: url(#orbGlow);
 }
 
 .ring-outer {
   stroke: url(#gradOuterSilver);
-  stroke-width: 3.8;
-  transition: stroke 320ms ease, opacity 300ms ease;
+  stroke-width: 3.9;
+  transition: stroke 320ms ease, opacity 280ms ease;
 }
 
-/* Inner Dynamic Arc */
 .ring-inner-group {
   transform-origin: 60px 60px;
-  transform: translate(0px, 0px) rotate(-68deg);
-  transition: transform 560ms cubic-bezier(0.22, 1.18, 0.36, 1), opacity 300ms ease;
+  transform: rotate(-68deg);
+  transition: transform 540ms cubic-bezier(0.22, 1.18, 0.36, 1), opacity 280ms ease;
 }
 
 .ring-inner-halo {
-  stroke: rgba(180, 190, 210, 0.22);
+  stroke: rgba(210, 218, 232, 0.22);
   stroke-width: 7;
-  opacity: 0.22;
-  filter: url(#opticalGlow);
+  opacity: 0.24;
+  filter: url(#orbGlow);
 }
 
 .ring-inner {
-  stroke: url(#gradInnerDormant);
-  stroke-width: 3.8;
-  transition: stroke 320ms ease, opacity 300ms ease;
+  stroke: url(#gradInnerSilver);
+  stroke-width: 3.9;
+  transition: stroke 320ms ease, opacity 280ms ease;
 }
 
 .hoop-ring .ring-orbit-node {
   fill: #e0f2fe;
   stroke: none;
   opacity: 0;
-  filter: url(#opticalGlow);
+  filter: url(#orbGlow);
   transition: opacity 280ms ease;
 }
 
 .hoop-ring .ring-core-dot {
-  fill: rgba(240, 244, 250, 0.56);
+  fill: rgba(240, 244, 250, 0.52);
   stroke: none;
   transform-origin: 60px 60px;
-  transition: fill 320ms ease, opacity 300ms ease, transform 320ms ease;
-  animation: core-breathe 5s ease-in-out infinite;
+  animation: core-breathe 4.8s ease-in-out infinite;
 }
 
-.ring-spark-group {
-  opacity: 0;
-  transform-origin: 85px 37px;
-  transition: opacity 280ms ease;
+/* --- Orb State: dormant / aligned / unknown (serene silver-white breath + gentle concentric rotation) --- */
+.orb-body[data-state="dormant"] .ring-outer-group,
+.orb-body[data-state="aligned"] .ring-outer-group,
+.orb-body[data-state="unknown"] .ring-outer-group {
+  animation: gentle-orbit 26s linear infinite;
 }
 
-.hoop-ring .ring-spark-halo {
-  fill: rgba(245, 158, 11, 0.36);
-  stroke: none;
-  filter: url(#opticalGlow);
+.orb-body[data-state="dormant"] .ring-inner-group,
+.orb-body[data-state="aligned"] .ring-inner-group,
+.orb-body[data-state="unknown"] .ring-inner-group {
+  animation: gentle-orbit-rev 20s linear infinite;
 }
 
-.hoop-ring .ring-spark {
-  fill: #fef9c3;
-  stroke: none;
+.orb-body[data-state="aligned"] .hoop-ring {
+  animation: orb-breathe 4.4s ease-in-out infinite;
 }
 
-/* --- State: dormant / setup --- */
-.hero-stage[data-state="dormant"] .hoop-ring,
-.hero-stage[data-state="unknown"] .hoop-ring {
-  animation: ring-rest 5s ease-in-out infinite;
+/* --- Orb State: listening (brisk scanning pulse) --- */
+.orb-body[data-state="listening"] .orb-bloom {
+  background: radial-gradient(circle at 50% 50%, rgba(186, 230, 253, 0.16) 0%, rgba(125, 211, 252, 0.03) 58%, transparent 74%);
+  animation: bloom-breathe 2.4s ease-in-out infinite;
 }
 
-/* --- State: listening (harmonic orbit) --- */
-.hero-stage[data-state="listening"] .ring-bloom {
-  background: radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.16) 0%, rgba(56, 189, 248, 0.03) 56%, transparent 74%);
-  animation: bloom-breathe 2.8s ease-in-out infinite;
+.orb-body[data-state="listening"] .ring-outer-group {
+  animation: gentle-orbit 10s linear infinite;
 }
 
-.hero-stage[data-state="listening"] .ring-outer-group {
-  animation: outer-glide 14s linear infinite;
+.orb-body[data-state="listening"] .ring-inner-group {
+  animation: inner-scan 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
-.hero-stage[data-state="listening"] .ring-inner-group {
-  animation: inner-harmonic 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-}
-
-.hero-stage[data-state="listening"] .ring-inner {
+.orb-body[data-state="listening"] .ring-inner {
   stroke: url(#gradInnerListening);
 }
 
-.hero-stage[data-state="listening"] .ring-inner-halo {
+.orb-body[data-state="listening"] .ring-inner-halo {
   stroke: rgba(125, 211, 252, 0.42);
   opacity: 0.45;
 }
 
-.hero-stage[data-state="listening"] .ring-orbit-node {
+.orb-body[data-state="listening"] .ring-orbit-node {
   opacity: 0.95;
 }
 
-.hero-stage[data-state="listening"] .ring-core-dot {
-  fill: rgba(125, 211, 252, 0.72);
+/* --- Orb State: resolved / awaiting (magnetic snap-back emerald glow) --- */
+.orb-body[data-state="resolved"],
+.orb-body[data-state="awaiting"] {
+  box-shadow:
+    inset 0 0.5px 0 rgba(167, 243, 208, 0.35),
+    inset 0 -0.5px 0 rgba(52, 211, 153, 0.08),
+    0 20px 52px rgba(0, 0, 0, 0.58),
+    0 0 38px rgba(52, 211, 153, 0.22);
 }
 
-/* --- State: aligned (phase-locked emerald breath) --- */
-.hero-stage[data-state="aligned"] .ring-bloom {
-  background: radial-gradient(circle at 50% 50%, rgba(52, 211, 153, 0.18) 0%, rgba(16, 185, 129, 0.04) 58%, transparent 74%);
-  animation: bloom-breathe 3.8s ease-in-out infinite;
-}
-
-.hero-stage[data-state="aligned"] .hoop-ring {
-  animation: aligned-lock 3.8s ease-in-out infinite;
-}
-
-.hero-stage[data-state="aligned"] .ring-outer {
-  stroke: url(#gradOuterAligned);
-}
-
-.hero-stage[data-state="aligned"] .ring-outer-halo {
-  stroke: rgba(52, 211, 153, 0.34);
-  opacity: 0.36;
-}
-
-.hero-stage[data-state="aligned"] .ring-inner {
-  stroke: url(#gradInnerAligned);
-}
-
-.hero-stage[data-state="aligned"] .ring-inner-halo {
-  stroke: rgba(110, 231, 183, 0.38);
-  opacity: 0.38;
-}
-
-.hero-stage[data-state="aligned"] .ring-core-dot {
-  fill: var(--emerald-soft);
-  opacity: 0.85;
-}
-
-/* --- State: drift / fork (eccentric tension & separation spark) --- */
-.hero-stage[data-state="drift"] .ring-bloom,
-.hero-stage[data-state="fork"] .ring-bloom {
-  background:
-    radial-gradient(circle at 58% 44%, rgba(245, 158, 11, 0.22) 0%, rgba(251, 146, 60, 0.08) 32%, transparent 60%),
-    radial-gradient(circle at 44% 56%, rgba(226, 232, 240, 0.06) 0%, transparent 52%);
-  animation: drift-bloom 2.6s ease-in-out infinite;
-}
-
-.hero-stage[data-state="drift"] .ring-outer,
-.hero-stage[data-state="fork"] .ring-outer {
-  stroke: url(#gradOuterSilver);
-}
-
-.hero-stage[data-state="drift"] .ring-outer-halo,
-.hero-stage[data-state="fork"] .ring-outer-halo {
-  opacity: 0.24;
-}
-
-.hero-stage[data-state="drift"] .ring-inner-group,
-.hero-stage[data-state="fork"] .ring-inner-group {
-  transform: translate(11px, -7.5px) rotate(-22deg);
-  animation: drift-tension 2.6s ease-in-out infinite;
-}
-
-.hero-stage[data-state="drift"] .ring-inner,
-.hero-stage[data-state="fork"] .ring-inner {
-  stroke: url(#gradInnerDrift);
-}
-
-.hero-stage[data-state="drift"] .ring-inner-halo,
-.hero-stage[data-state="fork"] .ring-inner-halo {
-  stroke: rgba(245, 158, 11, 0.55);
-  opacity: 0.52;
-}
-
-.hero-stage[data-state="drift"] .ring-core-dot,
-.hero-stage[data-state="fork"] .ring-core-dot {
-  opacity: 0.2;
-}
-
-.hero-stage[data-state="drift"] .ring-spark-group,
-.hero-stage[data-state="fork"] .ring-spark-group {
-  opacity: 1;
-  animation: spark-pulse 1.9s ease-in-out infinite;
-}
-
-/* --- State: resolved / awaiting (magnetic snap-back + convergence pulse) --- */
-.hero-stage[data-state="resolved"] .ring-bloom,
-.hero-stage[data-state="awaiting"] .ring-bloom {
-  background: radial-gradient(circle at 50% 50%, rgba(52, 211, 153, 0.24) 0%, rgba(110, 231, 183, 0.05) 58%, transparent 74%);
+.orb-body[data-state="resolved"] .orb-bloom,
+.orb-body[data-state="awaiting"] .orb-bloom {
+  background: radial-gradient(circle at 50% 50%, rgba(52, 211, 153, 0.28) 0%, rgba(110, 231, 183, 0.06) 58%, transparent 76%);
   animation: bloom-breathe 3.6s ease-in-out infinite;
 }
 
-.hero-stage[data-state="resolved"] .ring-outer,
-.hero-stage[data-state="awaiting"] .ring-outer {
-  stroke: url(#gradOuterAligned);
+.orb-body[data-state="resolved"] .ring-outer,
+.orb-body[data-state="awaiting"] .ring-outer {
+  stroke: url(#gradOuterEmerald);
 }
 
-.hero-stage[data-state="resolved"] .ring-outer-halo,
-.hero-stage[data-state="awaiting"] .ring-outer-halo {
-  stroke: rgba(52, 211, 153, 0.42);
-  opacity: 0.42;
-}
-
-.hero-stage[data-state="resolved"] .ring-inner-group,
-.hero-stage[data-state="awaiting"] .ring-inner-group {
-  transform: translate(0px, 0px) rotate(-68deg);
-  animation: magnetic-snap 680ms cubic-bezier(0.22, 1.32, 0.36, 1) both;
-}
-
-.hero-stage[data-state="resolved"] .ring-inner,
-.hero-stage[data-state="awaiting"] .ring-inner {
-  stroke: url(#gradInnerAligned);
-}
-
-.hero-stage[data-state="resolved"] .ring-inner-halo,
-.hero-stage[data-state="awaiting"] .ring-inner-halo {
-  stroke: rgba(110, 231, 183, 0.48);
+.orb-body[data-state="resolved"] .ring-outer-halo,
+.orb-body[data-state="awaiting"] .ring-outer-halo {
+  stroke: rgba(52, 211, 153, 0.46);
   opacity: 0.48;
 }
 
-.hero-stage[data-state="resolved"] .ring-wave,
-.hero-stage[data-state="awaiting"] .ring-wave {
-  animation: convergence-wave 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.orb-body[data-state="resolved"] .ring-inner-group,
+.orb-body[data-state="awaiting"] .ring-inner-group {
+  transform: rotate(-68deg);
+  animation: magnetic-snap 640ms cubic-bezier(0.22, 1.32, 0.36, 1) both;
 }
 
-.hero-stage[data-state="resolved"] .ring-core-dot,
-.hero-stage[data-state="awaiting"] .ring-core-dot {
+.orb-body[data-state="resolved"] .ring-inner,
+.orb-body[data-state="awaiting"] .ring-inner {
+  stroke: url(#gradInnerEmerald);
+}
+
+.orb-body[data-state="resolved"] .ring-inner-halo,
+.orb-body[data-state="awaiting"] .ring-inner-halo {
+  stroke: rgba(110, 231, 183, 0.52);
+  opacity: 0.52;
+}
+
+.orb-body[data-state="resolved"] .ring-wave,
+.orb-body[data-state="awaiting"] .ring-wave {
+  animation: convergence-wave 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.orb-body[data-state="resolved"] .ring-core-dot,
+.orb-body[data-state="awaiting"] .ring-core-dot {
   fill: var(--emerald-soft);
-  opacity: 0.95;
+  opacity: 0.96;
 }
 
-/* --- State: paused (dimmed stillness) --- */
-.hero-stage[data-state="paused"] .ring-bloom {
-  opacity: 0.06;
+/* --- Orb State: paused (dimmed stillness) --- */
+.orb-body[data-state="paused"] .orb-bloom {
+  opacity: 0.05;
   animation: none;
 }
 
-.hero-stage[data-state="paused"] .ring-outer,
-.hero-stage[data-state="paused"] .ring-inner {
-  opacity: 0.34;
+.orb-body[data-state="paused"] .ring-outer,
+.orb-body[data-state="paused"] .ring-inner {
+  opacity: 0.32;
 }
 
-.hero-stage[data-state="paused"] .ring-outer-halo,
-.hero-stage[data-state="paused"] .ring-inner-halo {
+.orb-body[data-state="paused"] .ring-outer-halo,
+.orb-body[data-state="paused"] .ring-inner-halo {
   opacity: 0;
 }
 
-.hero-stage[data-state="paused"] .ring-core-dot {
-  opacity: 0.25;
+.orb-body[data-state="paused"] .ring-core-dot {
+  opacity: 0.24;
   animation: none;
 }
 
-/* Optical Keyframes */
-@keyframes ring-rest {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.024); }
-}
-
-@keyframes bloom-breathe {
-  0%, 100% { transform: scale(0.96); opacity: 0.85; }
-  50% { transform: scale(1.06); opacity: 1; }
-}
-
-@keyframes core-breathe {
-  0%, 100% { opacity: 0.38; transform: scale(0.92); }
-  50% { opacity: 0.78; transform: scale(1.12); }
-}
-
-@keyframes outer-glide {
-  from { transform: rotate(-68deg); }
-  to { transform: rotate(292deg); }
-}
-
-@keyframes inner-harmonic {
-  0% { transform: rotate(-68deg); }
-  50% { transform: rotate(138deg); }
-  100% { transform: rotate(292deg); }
-}
-
-@keyframes aligned-lock {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.03); }
-}
-
-@keyframes drift-tension {
-  0%, 100% { transform: translate(9.5px, -6.5px) rotate(-26deg); }
-  50% { transform: translate(13px, -9px) rotate(-16deg); }
-}
-
-@keyframes drift-bloom {
-  0%, 100% { transform: scale(0.97); opacity: 0.86; }
-  50% { transform: scale(1.07); opacity: 1; }
-}
-
-@keyframes spark-pulse {
-  0%, 100% { transform: scale(0.88); opacity: 0.72; }
-  50% { transform: scale(1.18); opacity: 1; }
-}
-
-@keyframes magnetic-snap {
-  0% { transform: translate(11px, -7.5px) rotate(-22deg); }
-  70% { transform: translate(-1.2px, 0.8px) rotate(-72deg); }
-  100% { transform: translate(0px, 0px) rotate(-68deg); }
-}
-
-@keyframes convergence-wave {
-  0% { transform: scale(0.74); opacity: 0.65; }
-  100% { transform: scale(1.26); opacity: 0; }
-}
-
-/* ==========================================================================
-   Setup View
-   ========================================================================== */
-
-.setup-section {
-  text-align: center;
-}
-
-.setup-copy {
-  margin-bottom: 18px;
-}
-
-.hud-wordmark {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-bright);
-  letter-spacing: -0.01em;
-}
-
-.hud-hint {
-  margin: 4px 0 0;
-  font-size: 12.5px;
+/* Hover-only Perimeter Micro-Triggers on Orb */
+.orb-micro {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(24, 26, 32, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 0.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.82);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, background 140ms ease;
+  z-index: 4;
 }
 
-.setup-dock {
-  justify-content: center;
+.orb-micro.is-settings {
+  top: 2px;
+  right: 2px;
 }
 
-.setup-dock .pill-btn {
-  flex: 1;
+.orb-micro.is-memory {
+  top: 2px;
+  left: 2px;
 }
 
-/* ==========================================================================
-   Calm & Resolved Views
-   ========================================================================== */
-
-.calm-section,
-.resolved-section {
-  text-align: center;
+.orb-wrap:hover .orb-micro,
+.orb-wrap:focus-within .orb-micro {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
 }
 
-.calm-copy,
-.resolved-copy {
-  margin-bottom: 16px;
-}
-
-.calm-anchor,
-.resolved-title {
-  font-size: 14.5px;
-  font-weight: 600;
+.orb-micro:hover {
+  background: rgba(40, 44, 54, 0.94);
   color: var(--text-bright);
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.calm-status,
-.resolved-sub {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.orb-micro svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.calm-dock,
-.resolved-dock {
-  justify-content: center;
+.memory-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 6px rgba(229, 147, 82, 0.85);
 }
 
 /* ==========================================================================
-   Drift View: Frameless Two-Line Comparison + Progressive Detail Drawer
+   Detached Micro-Pills (Setup 12px below, Resolved 10px below)
    ========================================================================== */
 
-.compare-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin: 2px 2px 14px;
-}
-
-.compare-row {
+.detached-row {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  min-width: 0;
-  line-height: 1.35;
 }
 
-.compare-dot {
-  flex: 0 0 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+.setup-pills,
+.calm-pills {
+  margin-top: 12px;
 }
 
-.compare-row.is-human .compare-dot {
-  background: rgba(218, 224, 236, 0.72);
+.resolved-stack {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
-.compare-row.is-agent .compare-dot {
-  background: var(--amber);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
-}
-
-.compare-tag {
-  flex: 0 0 auto;
-  font-size: 11px;
+.micro-pill {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.01em;
-}
-
-.compare-row.is-human .compare-tag {
-  color: var(--text-muted);
-}
-
-.compare-row.is-agent .compare-tag {
-  color: var(--amber);
-}
-
-.compare-val {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-bright);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 90ms ease;
 }
 
-.detail-trigger {
-  flex: 0 0 auto;
-  font-size: 11px;
-  color: var(--text-muted);
-  padding: 2px 4px;
-  border-radius: 6px;
-  transition: color 140ms ease, background 140ms ease;
+button.micro-pill:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
-.detail-trigger:hover {
-  color: var(--text-bright);
-  background: rgba(255, 255, 255, 0.07);
+.micro-pill.is-white {
+  background: var(--white-pill-bg);
+  color: var(--white-pill-text);
+  font-weight: 600;
+  border: 0.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.8),
+    0 10px 24px rgba(0, 0, 0, 0.42);
 }
 
-.detail-drawer {
-  margin: -4px 0 12px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  animation: slide-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+.micro-pill.is-white:hover {
+  background: var(--white-pill-hover);
 }
 
-.detail-summary {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-secondary);
-}
-
-.detail-pair {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-left: 8px;
-  border-left: 2px solid rgba(255, 255, 255, 0.18);
-}
-
-.detail-pair.is-drift {
-  border-left-color: var(--amber);
-}
-
-.detail-k {
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-.detail-pair.is-drift .detail-k {
-  color: var(--amber);
-}
-
-.detail-v {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
+.micro-pill.is-dark {
+  background: var(--smoked-glass);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 0.5px solid var(--glass-hairline);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-top-rim),
+    0 10px 24px rgba(0, 0, 0, 0.45);
   color: var(--text-primary);
 }
 
-/* ==========================================================================
-   On-Demand Spotlight Single-Line Command Bar
-   ========================================================================== */
-
-.spotlight-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 36px;
-  padding: 0 5px 0 13px;
-  margin-bottom: 10px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.075);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  animation: slide-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+button.micro-pill.is-dark:hover {
+  background: rgba(34, 36, 44, 0.84);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--text-bright);
 }
 
-.spotlight-bar:focus-within {
-  border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.095);
+.micro-pill.is-badge {
+  height: 28px;
+  padding: 0 13px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(226, 252, 240, 0.94);
+  border-color: rgba(52, 211, 153, 0.24);
+}
+
+.badge-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+}
+
+.micro-pill.is-tiny {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Keep demo replay/exit pills subtle on hover in resolved state */
+.resolved-actions {
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.orb-stage:hover .resolved-actions,
+.orb-stage:focus-within .resolved-actions {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   FORM 3: Dynamic Island Horizontal Drift Capsule (500x76, 9999px radius)
+   ========================================================================== */
+
+.drift-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+}
+
+.drift-capsule {
+  position: relative;
+  width: 500px;
+  max-width: calc(100vw - 24px);
+  min-width: 460px;
+  height: 76px;
+  padding: 0 14px 0 13px;
+  border-radius: var(--radius-pill);
+  background: var(--smoked-glass-strong);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 0.5px solid var(--glass-hairline);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-top-rim),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.04),
+    0 24px 56px rgba(0, 0, 0, 0.62),
+    0 4px 16px rgba(0, 0, 0, 0.38);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  animation: capsule-morph-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.native-glass .companion[data-shell="native"] .drift-capsule {
+  background: rgba(18, 19, 22, 0.58);
+  box-shadow: inset 0 0.5px 0 var(--glass-top-rim);
+}
+
+/* Restrained warm amber-coral (#e59352) optical bloom radiating around left ring zone */
+.drift-bloom {
+  position: absolute;
+  left: -26px;
+  top: -22px;
+  width: 156px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 46% 50%, rgba(229, 147, 82, 0.24) 0%, rgba(229, 147, 82, 0.07) 44%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+  animation: drift-bloom-pulse 2.8s ease-in-out infinite;
+}
+
+/* Zone 1: 52px Living Dual-Arc Broken/Eccentric Hoop Ring */
+.drift-ring-zone {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+}
+
+.drift-ring {
+  width: 52px;
+  height: 52px;
+  display: block;
+  overflow: visible;
+}
+
+.drift-ring circle {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.d-outer-group {
+  transform-origin: 32px 32px;
+  transform: rotate(-68deg);
+}
+
+.d-outer-halo {
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 5.5;
+  opacity: 0.24;
+  filter: url(#driftGlow);
+}
+
+.d-outer {
+  stroke: url(#driftOuterSilver);
+  stroke-width: 3;
+}
+
+.d-inner-group {
+  transform-origin: 32px 32px;
+  transform: translate(6.2px, -4.4px) rotate(-22deg);
+  animation: drift-eccentric 2.6s ease-in-out infinite;
+}
+
+.d-inner-halo {
+  stroke: rgba(229, 147, 82, 0.58);
+  stroke-width: 5.5;
+  opacity: 0.56;
+  filter: url(#driftGlow);
+}
+
+.d-inner {
+  stroke: url(#driftInnerAmber);
+  stroke-width: 3;
+}
+
+.d-spark-group {
+  transform-origin: 46.5px 19px;
+  animation: spark-pulse 1.9s ease-in-out infinite;
+}
+
+.drift-ring .d-spark-halo {
+  fill: rgba(229, 147, 82, 0.45);
+  stroke: none;
+  filter: url(#driftGlow);
+}
+
+.drift-ring .d-spark {
+  fill: #fef3c7;
+  stroke: none;
+}
+
+/* Zone 2: Two-Line Minimal Comparison (clickable to open Detail Panel) */
+.drift-middle {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  text-align: left;
+  padding: 6px 6px;
+  border-radius: 12px;
+  transition: background 140ms ease;
+}
+
+.drift-middle:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.drift-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.drift-dot {
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.drift-line.is-human .drift-dot {
+  background: rgba(196, 204, 218, 0.58);
+}
+
+.drift-line.is-agent .drift-dot {
+  background: var(--amber);
+  box-shadow: 0 0 7px rgba(229, 147, 82, 0.78);
+}
+
+.drift-label {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.drift-line.is-human .drift-label,
+.drift-line.is-human .drift-val {
+  color: rgba(206, 212, 224, 0.66);
+  font-size: 12px;
+}
+
+.drift-line.is-agent .drift-label {
+  color: rgba(242, 184, 134, 0.92);
+  font-size: 12.5px;
+}
+
+.drift-line.is-agent .drift-val {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.drift-val {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Zone 3: Compact Single-Row Pill Controls */
+.drift-controls {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.capsule-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease;
+}
+
+.capsule-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.capsule-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.capsule-btn.is-white {
+  background: var(--white-pill-bg);
+  color: var(--white-pill-text);
+  font-weight: 600;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.8), 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.capsule-btn.is-white:hover:not(:disabled) {
+  background: var(--white-pill-hover);
+}
+
+.capsule-btn.is-dark {
+  background: var(--glass-pill);
+  border: 0.5px solid var(--glass-pill-border);
+  color: var(--text-primary);
+}
+
+.capsule-btn.is-dark:hover:not(:disabled) {
+  background: var(--glass-pill-hover);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text-bright);
+}
+
+.capsule-btn.is-icon {
+  width: 32px;
+  padding: 0;
+  background: var(--glass-pill);
+  border: 0.5px solid var(--glass-pill-border);
+  color: var(--text-secondary);
+}
+
+.capsule-btn.is-icon:hover:not(:disabled) {
+  background: var(--glass-pill-hover);
+  color: var(--text-bright);
+}
+
+.capsule-btn.is-icon[aria-expanded="true"] {
+  background: rgba(229, 147, 82, 0.2);
+  border-color: rgba(229, 147, 82, 0.42);
+  color: #fde68a;
+}
+
+.capsule-btn.is-icon svg {
+  width: 13.5px;
+  height: 13.5px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.capsule-btn.is-close {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* ==========================================================================
+   FORM 4: Detached Spotlight Input Capsule (400x44, 8px below, 9999px radius)
+   ========================================================================== */
+
+.spotlight-pill {
+  margin-top: 8px;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  height: 44px;
+  padding: 0 6px 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--smoked-glass-strong);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-top-rim),
+    0 16px 38px rgba(0, 0, 0, 0.56);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  animation: spotlight-drop 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spotlight-pill:focus-within {
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .spotlight-input {
@@ -997,177 +920,84 @@ summary:focus-visible {
   outline: none;
 }
 
-.spotlight-pin,
-.spotlight-send {
-  flex: 0 0 26px;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-pill);
+.spotlight-pin {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
   color: var(--text-muted);
   transition: background 140ms ease, color 140ms ease;
 }
 
-.spotlight-pin:hover,
-.spotlight-send:hover {
-  background: rgba(255, 255, 255, 0.1);
+.spotlight-pin:hover {
+  background: rgba(255, 255, 255, 0.08);
   color: var(--text-bright);
 }
 
 .spotlight-pin[aria-checked="true"] {
-  background: rgba(245, 158, 11, 0.2);
-  color: var(--amber);
+  background: rgba(229, 147, 82, 0.22);
+  color: #fde68a;
 }
 
 .spotlight-send {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--text-bright);
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f0a868 0%, #e59352 100%);
+  color: #161310;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.45), 0 4px 12px rgba(229, 147, 82, 0.35);
+  transition: filter 140ms ease, transform 90ms ease;
 }
 
 .spotlight-send:hover {
-  background: var(--primary-bg);
-  color: var(--primary-text);
+  filter: brightness(1.08);
+}
+
+.spotlight-send:active {
+  transform: scale(0.94);
 }
 
 .spotlight-pin svg,
 .spotlight-send svg {
-  width: 13.5px;
-  height: 13.5px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-@keyframes slide-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* ==========================================================================
-   Tactile HUD Capsule Dock
-   ========================================================================== */
-
-.hud-dock {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pill-btn {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease;
-}
-
-.pill-btn:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.pill-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.pill-btn.wide {
-  width: 100%;
-}
-
-.pill-btn.is-primary {
-  background: var(--primary-bg);
-  color: var(--primary-text);
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 12px rgba(0, 0, 0, 0.25);
-}
-
-.pill-btn.is-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
-}
-
-.pill-btn.is-glass {
-  background: var(--glass-pill);
-  border: 1px solid var(--glass-pill-border);
-  color: var(--text-primary);
-}
-
-.pill-btn.is-glass:hover:not(:disabled) {
-  background: var(--glass-pill-hover);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: var(--text-bright);
-}
-
-.pill-btn.is-say[aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.24);
-  color: var(--text-bright);
-}
-
-.say-svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.85;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.82;
-}
-
-.pill-btn.is-circle {
-  flex: 0 0 34px;
-  width: 34px;
-  padding: 0;
-  font-size: 16px;
-  font-weight: 400;
-  color: var(--text-secondary);
-}
-
-.drift-dock .pill-btn:not(.is-circle) {
-  flex: 1;
-  padding: 0 10px;
-}
-
-.pill-btn kbd {
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 2px 4.5px;
-  border-radius: 4px;
-  opacity: 0.52;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.pill-btn.is-primary kbd {
-  background: rgba(15, 17, 22, 0.1);
-  color: var(--primary-text);
-  opacity: 0.55;
-}
-
-/* ==========================================================================
-   Secondary Panels (macOS Control Center Liquid Glass)
+   FORM 6: Control Center Secondary Panels (312px wide, 24px radius)
    ========================================================================== */
 
 .panel {
   position: relative;
-  z-index: 1;
+  width: 312px;
+  max-width: calc(100vw - 24px);
   padding: 14px 16px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--smoked-glass-strong);
+  backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  border: 0.5px solid var(--glass-hairline);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-top-rim),
+    0 24px 60px rgba(0, 0, 0, 0.62);
+  animation: capsule-morph-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.native-glass .companion[data-shell="native"] .panel {
+  width: 100%;
+  max-width: 100%;
+  background: rgba(18, 19, 22, 0.58);
+  box-shadow: inset 0 0.5px 0 var(--glass-top-rim);
 }
 
 .panel-header {
@@ -1207,10 +1037,52 @@ summary:focus-visible {
   color: var(--text-secondary);
 }
 
+.detail-summary {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.detail-group {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detail-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 9px;
+  border-left: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+.detail-pair.is-drift {
+  border-left-color: var(--amber);
+}
+
+.detail-k {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.detail-pair.is-drift .detail-k {
+  color: var(--amber);
+}
+
+.detail-v {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-primary);
+}
+
 .cc-group {
   border-radius: var(--radius-card);
   background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
   margin-bottom: 10px;
 }
@@ -1224,7 +1096,7 @@ summary:focus-visible {
   justify-content: space-between;
   gap: 10px;
   text-align: left;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.06);
   transition: background 140ms ease;
 }
 
@@ -1267,7 +1139,7 @@ button.cc-row:hover {
 }
 
 .cc-val span:first-child {
-  max-width: 140px;
+  max-width: 136px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1279,7 +1151,7 @@ button.cc-row:hover {
   line-height: 1;
 }
 
-/* Native macOS Control Center Switch */
+/* Native macOS Switch */
 input[type="checkbox"][role="switch"] {
   appearance: none;
   -webkit-appearance: none;
@@ -1314,13 +1186,50 @@ input[type="checkbox"][role="switch"]:checked::after {
   transform: translateX(14px);
 }
 
-/* Memory list items */
+.panel-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.panel-btn.wide {
+  width: 100%;
+}
+
+.panel-btn.is-primary {
+  background: var(--white-pill-bg);
+  color: var(--white-pill-text);
+  font-weight: 600;
+}
+
+.panel-btn.is-primary:hover {
+  background: var(--white-pill-hover);
+}
+
+.panel-btn.is-glass {
+  background: var(--glass-pill);
+  border: 0.5px solid var(--glass-pill-border);
+  color: var(--text-primary);
+}
+
+.panel-btn.is-glass:hover {
+  background: var(--glass-pill-hover);
+}
+
+/* Memory list */
 .memory-list {
   max-height: 280px;
   overflow-y: auto;
 }
 
-.memory-empty {
+.memory-empty,
+.panel-empty {
   padding: 16px 14px;
   font-size: 12px;
   line-height: 1.5;
@@ -1330,7 +1239,7 @@ input[type="checkbox"][role="switch"]:checked::after {
 
 .memory-item {
   padding: 10px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.06);
 }
 
 .memory-item:last-child {
@@ -1352,7 +1261,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   color: var(--text-muted);
 }
 
-/* Settings usage footer */
 .cc-meta {
   padding: 2px 4px;
 }
@@ -1397,7 +1305,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   background: rgba(248, 113, 113, 0.14);
 }
 
-/* Forms inside sub-panels */
 .cc-form {
   display: flex;
   flex-direction: column;
@@ -1407,7 +1314,7 @@ input[type="checkbox"][role="switch"]:checked::after {
 .cc-form details {
   border-radius: var(--radius-card);
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
   padding: 9px 12px;
 }
 
@@ -1440,7 +1347,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   padding: 0 11px;
   border-radius: 10px;
   background: rgba(10, 11, 15, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
   color: var(--text-bright);
   font-size: 12.5px;
 }
@@ -1466,7 +1373,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   color: var(--danger);
 }
 
-/* Recent projects & sessions rows */
 .project-choice {
   width: 100%;
   padding: 9px 12px;
@@ -1474,7 +1380,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   flex-direction: column;
   gap: 2px;
   text-align: left;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.06);
   transition: background 140ms ease;
 }
 
@@ -1506,7 +1412,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.06);
 }
 
 .session-item:last-child {
@@ -1536,10 +1442,75 @@ input[type="checkbox"][role="switch"]:checked::after {
   color: var(--text-muted);
 }
 
-.panel-empty {
-  padding: 14px 12px;
-  font-size: 12px;
-  color: var(--text-muted);
+/* ==========================================================================
+   Optical Keyframes
+   ========================================================================== */
+
+@keyframes bloom-breathe {
+  0%, 100% { transform: scale(0.95); opacity: 0.82; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.028); }
+}
+
+@keyframes core-breathe {
+  0%, 100% { opacity: 0.36; transform: scale(0.92); }
+  50% { opacity: 0.78; transform: scale(1.12); }
+}
+
+@keyframes gentle-orbit {
+  from { transform: rotate(-68deg); }
+  to { transform: rotate(292deg); }
+}
+
+@keyframes gentle-orbit-rev {
+  from { transform: rotate(-68deg); }
+  to { transform: rotate(-428deg); }
+}
+
+@keyframes inner-scan {
+  0% { transform: rotate(-68deg); }
+  50% { transform: rotate(138deg); }
+  100% { transform: rotate(292deg); }
+}
+
+@keyframes drift-eccentric {
+  0%, 100% { transform: translate(5.6px, -3.9px) rotate(-26deg); }
+  50% { transform: translate(7.2px, -5.2px) rotate(-16deg); }
+}
+
+@keyframes drift-bloom-pulse {
+  0%, 100% { opacity: 0.82; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes spark-pulse {
+  0%, 100% { transform: scale(0.86); opacity: 0.74; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+
+@keyframes magnetic-snap {
+  0% { transform: translate(8px, -5.5px) rotate(-22deg); }
+  70% { transform: translate(-1px, 0.6px) rotate(-72deg); }
+  100% { transform: translate(0px, 0px) rotate(-68deg); }
+}
+
+@keyframes convergence-wave {
+  0% { transform: scale(0.74); opacity: 0.65; }
+  100% { transform: scale(1.26); opacity: 0; }
+}
+
+@keyframes capsule-morph-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes spotlight-drop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* ==========================================================================
@@ -1555,8 +1526,7 @@ input[type="checkbox"][role="switch"]:checked::after {
     transition-duration: 0.01ms !important;
   }
 
-  .hero-stage[data-state="drift"] .ring-inner-group,
-  .hero-stage[data-state="fork"] .ring-inner-group {
-    transform: translate(11px, -7.5px) rotate(-22deg);
+  .d-inner-group {
+    transform: translate(6.2px, -4.4px) rotate(-22deg);
   }
 }
