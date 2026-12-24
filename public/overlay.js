@@ -154,25 +154,25 @@ function computeMorphSpec() {
 
   if (view === "drift") {
     if (spotlightOpen) {
-      return { width: 500, height: 128, cornerRadius: 0, transparentShell: true };
+      return { width: 440, height: 56, cornerRadius: 28, transparentShell: false };
     }
-    return { width: 500, height: 76, cornerRadius: 38, transparentShell: false };
+    return { width: 500, height: 64, cornerRadius: 32, transparentShell: false };
   }
 
   if (view === "setup") {
-    return { width: 196, height: 152, cornerRadius: 0, transparentShell: true };
+    return { width: 184, height: 128, cornerRadius: 0, transparentShell: true };
   }
 
   if (view === "resolved") {
-    return { width: 180, height: 150, cornerRadius: 0, transparentShell: true };
+    return { width: 168, height: 128, cornerRadius: 0, transparentShell: true };
   }
 
   // Pure circular orb (idle / listening / aligned / paused)
   const hasCalmPills = !$("calmActionPills").hidden;
   if (hasCalmPills) {
-    return { width: 164, height: 152, cornerRadius: 0, transparentShell: true };
+    return { width: 156, height: 128, cornerRadius: 0, transparentShell: true };
   }
-  return { width: 108, height: 108, cornerRadius: 54, transparentShell: false };
+  return { width: 88, height: 88, cornerRadius: 44, transparentShell: false };
 }
 
 function sizeNative() {
@@ -195,6 +195,7 @@ function sizeNative() {
 
 function setSpotlight(open) {
   spotlightOpen = Boolean(open);
+  $("driftCapsule").hidden = spotlightOpen;
   $("spotlightBar").hidden = !spotlightOpen;
   $("sayToggleButton").setAttribute("aria-expanded", String(spotlightOpen));
   if (spotlightOpen) {
@@ -352,6 +353,7 @@ function render() {
     }
   } else if (spotlightOpen) {
     spotlightOpen = false;
+    $("driftCapsule").hidden = false;
     $("spotlightBar").hidden = true;
     $("sayToggleButton").setAttribute("aria-expanded", "false");
   }
@@ -781,6 +783,7 @@ $("settingsButton").onclick = () => {
 
 $("detailToggle").onclick = () => panel("detailPanel");
 $("sayToggleButton").onclick = () => setSpotlight(!spotlightOpen);
+$("spotlightBack").onclick = () => setSpotlight(false);
 $("retainRuleToggle").onclick = () => setRetainRule(!retainRuleActive);
 $("spotlightSend").onclick = () => prepareDecision("stay");
 $("customSteering").addEventListener("keydown", (event) => {

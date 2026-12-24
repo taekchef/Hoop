@@ -18,7 +18,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
     <!-- ====================================================================
-         FORM 1 / 2 / 5: Pure Circular Floating Orb (108x108, Zero Rectangle)
+         FORM 1 / 2 / 5: Pure Circular Floating Orb (88x88, Zero Rectangle)
          Used by: idle / listening / aligned / paused / setup / resolved
          ==================================================================== -->
     <section class="orb-stage" id="orbStage" data-state="dormant">
@@ -125,14 +125,15 @@
     </section>
 
     <!-- ====================================================================
-         FORM 3 & 4: Dynamic Island Horizontal Capsule (500x76, 9999px radius)
-         + Detached Spotlight Input Capsule (400x44, 8px below)
+         FORM 3 & 4: ChatGPT Mini Ultra-Thin Full-Pill Capsules (9999px radius)
+         - Drift capsule: 500x64 (cornerRadius: 32)
+         - In-place Spotlight input capsule: 440x56 (cornerRadius: 28)
          ==================================================================== -->
     <section class="drift-stage" id="directionCard" hidden aria-label="方向偏离提醒">
       <div class="drift-capsule" id="driftCapsule">
         <div class="drift-bloom" aria-hidden="true"></div>
 
-        <!-- Zone 1 (Left): 52px Living Dual-Arc Broken/Eccentric Hoop Ring -->
+        <!-- Zone 1 (Left): 44px Living Dual-Arc Broken/Eccentric Hoop Ring -->
         <div class="drift-ring-zone" aria-hidden="true">
           <svg class="drift-ring" id="driftRing" viewBox="0 0 64 64">
             <defs>
@@ -197,8 +198,43 @@
         </div>
       </div>
 
-      <!-- Form 4: Detached Spotlight Input Capsule (8px below, 400x44, 9999px radius) -->
+      <!-- Form 4: In-Place ChatGPT Mini Single-Line Input Capsule (440x56, 9999px radius) -->
       <div class="spotlight-pill" id="spotlightBar" hidden>
+        <div class="spotlight-bloom" aria-hidden="true"></div>
+        <button class="spotlight-ring-btn" id="spotlightBack" type="button" title="返回偏离提醒 (Esc)" aria-label="返回偏离提醒 (Esc)">
+          <svg class="mini-ring" viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="miniOuterSilver" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+                <stop offset="60%" stop-color="#d2d8e4" stop-opacity="0.86" />
+                <stop offset="100%" stop-color="#8b92a3" stop-opacity="0.65" />
+              </linearGradient>
+              <linearGradient id="miniInnerAmber" x1="16" y1="12" x2="52" y2="48" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fde68a" />
+                <stop offset="46%" stop-color="#e59352" />
+                <stop offset="100%" stop-color="#f97316" />
+              </linearGradient>
+              <filter id="miniGlow" x="-35%" y="-35%" width="170%" height="170%">
+                <feGaussianBlur stdDeviation="1.8" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <g class="d-outer-group">
+              <circle class="m-outer-halo" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
+              <circle class="m-outer" cx="32" cy="32" r="22" pathLength="360" stroke-dasharray="250 110" />
+            </g>
+            <g class="d-inner-group">
+              <circle class="m-inner-halo" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
+              <circle class="m-inner" cx="32" cy="32" r="14" pathLength="360" stroke-dasharray="212 148" />
+            </g>
+            <g class="d-spark-group">
+              <circle class="m-spark" cx="46.5" cy="19" r="2.2" />
+            </g>
+          </svg>
+        </button>
         <input id="customSteering" class="spotlight-input" type="text" placeholder="补充一句给助手的话…" autocomplete="off" />
         <button class="spotlight-pin" id="retainRuleToggle" type="button" role="switch" aria-checked="false" title="顺便记住这条规矩" aria-label="顺便记住这条规矩">
           <svg viewBox="0 0 24 24" aria-hidden="true">
