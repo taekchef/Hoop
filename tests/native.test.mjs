@@ -10,4 +10,7 @@ test("native companion keeps system glass and does not steal focus on startup", 
   assert.match(source, /canBecomeKeyWindow/);
   assert.doesNotMatch(source, /activateIgnoringOtherApps|makeKeyAndOrderFront/);
   assert.match(source, /addScriptMessageHandler:self name:@"resize"/);
+  assert.match(source, /self\.glassView\.cornerRadius = radius/);
+  assert.match(source, /NSMakeSize\(84, 54\)/);
+  assert.match(source, /MAX\(84, MIN\(436,/);
 });

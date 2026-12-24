@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultState } from "../src/core/state.mjs";
-import { companionStatus } from "../public/status.js";
+import { companionStatus, HUD_SPECS, resolveHudMode } from "../public/status.js";
 
 test("the ring distinguishes evidence, in-flight checks, undelivered choices and stale receipts", () => {
   const state = defaultState("/tmp/hoop-ring");
@@ -60,3 +60,24 @@ test("the ring distinguishes evidence, in-flight checks, undelivered choices and
   state.status = "unknown";
   assert.equal(view().ring, "unknown");
 });
+
+test("Stream A2 HUD resolves 5 core optical states and exact window dimensions/radii", () => {
+  assert.deepEqual(HUD_SPECS.idle, { width: 68, height: 38, radius: 19 });
+  assert.deepEqual(HUD_SPECS.thinking, { width: 148, height: 42, radius: 21 });
+  assert.deepEqual(HUD_SPECS.drift, { width: 404, height: 92, radius: 22 });
+  assert.deepEqual(HUD_SPECS["drift-input"], { width: 404, height: 48, radius: 24 });
+  assert.deepEqual(HUD_SPECS.resolved, { width: 164, height: 42, radius: 21 });
+
+  assert.deepEqual(resolveHudMode({ ring: "aligned" }), { mode: "idle", spec: HUD_SPECS.idle });
+  assert.deepEqual(resolveHudMode({ ring: "dormant" }), { mode: "idle", spec: HUD_SPECS.idle });
+  assert.deepEqual(resolveHudMode({ ring: "listening" }), { mode: "thinking", spec: HUD_SPECS.thinking });
+  assert.deepEqual(resolveHudMode({ ring: "drift" }), { mode: "drift", spec: HUD_SPECS.drift });
+  assert.deepEqual(resolveHudMode({ ring: "fork" }), { mode: "drift", spec: HUD_SPECS.drift });
+  assert.deepEqual(resolveHudMode({ ring: "drift" }, { inputMode: true }), { mode: "drift-input", spec: HUD_SPECS["drift-input"] });
+  assert.deepEqual(resolveHudMode({ ring: "drift" }, { compareMode: true }), { mode: "compare", spec: HUD_SPECS.compare });
+  assert.deepEqual(resolveHudMode({ ring: "resolved" }), { mode: "resolved", spec: HUD_SPECS.resolved });
+  assert.deepEqual(resolveHudMode({ ring: "awaiting" }, { resolvedFlash: true }), { mode: "resolved", spec: HUD_SPECS.resolved });
+  assert.deepEqual(resolveHudMode({ ring: "dormant" }, { setupVisible: true, expanded: true }), { mode: "setup", spec: HUD_SPECS.setup });
+  assert.deepEqual(resolveHudMode({ ring: "drift" }, { activePanel: "settingsPanel" }), { mode: "panel", spec: HUD_SPECS.panel });
+});
+
