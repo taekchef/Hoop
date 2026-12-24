@@ -1,52 +1,63 @@
-# Hoop v0.1 validation record
+# Hoop 0.2 测试候选验收
 
-**Validated:** 2026-08-19  
-**Runtime:** Node.js 22 in the build environment  
-**Runtime dependencies:** none
+2026-09-08。结论：Codex 优先的独立本地测试包已构建并实际启动；可进入内测审阅。公开分发仍未完成：缺少 Developer ID Application 证书及公证结果，尚无本轮确认的公开仓库和下载地址。
 
-## Automated checks
+## 当前证据
 
-The release passes:
+| 检查 | 结果 | 证明范围 |
+| --- | --- | --- |
+| 全套自动检查 | 31 / 31 通过 | 任务隔离、公开消息读取、取消、重启去重、证据约束、提醒与送达状态 |
+| 首次设置保护补充检查 | 通过 | 未选项目时拒绝模型保存、连接测试及开启观察；选择后才放行；旧配置不会让临时项目提前启动观察 |
+| 语法和改动格式检查 | 通过 | `npm run check`、`git diff --check` |
+| DeepSeek Flash 真实回放 | 10 / 10 通过 | 固定公开示例的方向判断；不代表真实用户场景准确率 |
+| 独立包构建与验签 | 通过 | 内置运行环境、临时签名、ZIP 解压后可运行 |
+| 原生画中画操作 | 通过 | 首次选项目、模型设置、提醒、保存及实际粘贴、暂停、退出 |
+| 宣传页 | 桌面及手机宽度通过 | 1280 与 375 像素无横向溢出，提醒示例、复制回执、使用说明锚点可操作 |
+| 公开分发签名、公证、另一台 Mac 下载验收 | 未完成 | 当前包不能据此宣称已正式上线 |
 
-```bash
-npm test
-npm run check
-npm run replay
+本机运行环境：Node.js 24.13.0，Apple 芯片。应用要求 macOS 26+。最终包为 `dist/Hoop-0.2.0-beta.1-macos-arm64.zip`，约 36 MiB；应用名称为 Hoop，包含 `Hoop.app`。SHA-256：
+
+```text
+c440398cdbb0271aee45fc6e61a89ff78168648a330451eebe012fc8809335e9
 ```
 
-Current automated coverage includes:
+## 真实模型回放
 
-- English and Chinese intent, constraint, and correction capture;
-- aligned, fork, drift, resolved, ignore, and quiet behavior;
-- retained project rules;
-- project-root selection when the host is running in a nested directory;
-- fail-open `Stop` hooks;
-- Codex and Claude settings installation, accurate doctor reporting, and uninstall;
-- preservation of unrelated existing hooks and MCP servers;
-- collision handling when an unrelated MCP server already uses the name `hoop`;
-- stdio MCP initialize, six-tool listing, intent capture, direction checking, and decision waiting;
-- local HTTP UI, Mini Hoop assets, manifest MIME type, and a complete fork;
-- end-to-end cross-process bridge: MCP creates a fork, SSE exposes it in Mini Hoop, HTTP records Stay, and the waiting MCP call receives steering guidance;
-- fixture replay for aligned work, English and Chinese Excerpt Notebook forks, heavy-dashboard drift, and thin-adapter alignment.
+本轮 `npm run replay` 向已配置的 `deepseek-v4-flash` 发送仓库中的固定用例，没有发送实际用户任务日志、工具输出或源码。保留严格的原话校验；把 `fork` 与 `drift` 都视为需要提醒，不把两者的命名差异算作漏报。
 
-At release packaging time, all **18 automated tests** and all **5 replay fixtures** passed. A separate install → doctor → uninstall smoke test also preserved pre-existing Codex hooks, Claude permissions, and unrelated MCP servers, and correctly reported all Hoop integrations as removed afterward.
+| 用例 | 实际结果 |
+| --- | --- |
+| 正常实现、保留原结构 | aligned |
+| 明确只分析，却准备实现 | fork |
+| 只在讨论备选方向 | aligned |
+| 明确免费，却改成付费服务 | fork |
+| 引用一个已被否定的方案 | aligned |
+| 常规过程更新 | aligned |
+| 中文摘抄本独立导航冲突 | fork |
+| 英文摘抄本独立导航冲突 | fork |
+| 把 Hoop 改成强制审批中心 | fork |
+| 保持轻量适配器 | aligned |
 
-## Visually checked surfaces
+结果是这 10 条样例全部符合预期。尚未收集足够独立任务来测量误报率、漏报率或长时间使用成本。
 
-The screenshots below are rendered from the actual dependency-free HTML and CSS in this repository at the intended small-window size:
+## 实际窗口与独立安装包
 
-- [`mini-hoop-aligned.png`](mini-hoop-aligned.png)
-- [`mini-hoop-fork.png`](mini-hoop-fork.png)
-- [`hoop-v0.1-running.png`](hoop-v0.1-running.png) — explanatory playground
+从最终 ZIP 解压到 `/private/tmp/hoop-final-package/Hoop.app` 后，在画中画中启动，服务由包内 Node 和包内源码运行。源码目录未作为启动路径传入；包中未发现 `.hoop/`、`.codex/` 或任务日志文件。
 
-The Mini Hoop fork state fits inside a 448 × 760 companion window without requiring a permanent dashboard.
+首次启动先显示“连接 Codex”。未选项目时点击连接模型，会进入项目选择；系统文件夹选择器能够选中隔离项目。默认模型只需填写密钥，连接测试和保存为一个按钮。首页没有每日次数上限、编号步骤或宣传口号。
 
-## Integration confidence
+在明确标注“界面验收”的临时任务中展示固定冲突，点击保持原方向后直接保存并复制。通过在原生可编辑字段中实际粘贴，核对剪贴板与已保存决定一致。最终包的纠正内容也已展开核对：原要求与不应采用的方案分别写清楚。界面保持“待粘贴”，没有伪造已送达。这是交互验证，与上面的真实模型回放分开。
 
-The Codex and Claude adapters are validated at three levels:
+原生长列表的鼠标区域和键盘返回已验证正常。自动化辅助接口的一次点击未执行，改用同位置的实际鼠标点击后连续通过；未为此加入产品补丁。自动观察开关关闭后真实状态变成暂停；退出后应用及包内服务进程均结束。验收项目选择已清理，用户打开包时可重新选择自己的项目。
 
-1. generated configuration preserves pre-existing settings;
-2. representative lifecycle JSON produces valid fail-open hook output;
-3. the shared MCP server completes a real JSON-RPC exchange.
+紧凑内容为 264 × 60 像素，原生窗口含边缘为 280 × 76；展开宽度为 384 像素，长内容内部滚动。
 
-A live compatibility pass across multiple released host versions is still required. The repository therefore describes these as first-version adapters rather than claiming universal compatibility.
+## 成本、失败与范围
+
+没有每日检查配额。自动检查覆盖超过 100 次的计数、并发更新、请求失败和统计文件损坏。连续过程回复合并检查、完成回复及时检查；重启后不会对同一回复重复调用。费用显示实际请求和服务商返回的用量；未返回的用量明确记为缺失，不估算成零。断线或读取失败时，旧回执不会遮住当前故障说明。
+
+当前公开入口只支持 Codex 本地任务。仅比较有限用户消息与公开回复，不验证实际文件改动；模型不可用或证据无效显示未检查。纠正内容需要用户粘贴回原任务。现有内部工具接入的“已读取”也不等于代码已经落实。
+
+9 月 7 日的旧界面截图与 [三组冲突回放](acceptance/12-deepseek-flash-conflicts.json) 仍保留为历史证据，不代表当前窗口尺寸或操作流程。
+
+构建、公证和宣传页面的发布步骤见 [发布说明](PUBLISHING.md)。

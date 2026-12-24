@@ -1,9 +1,10 @@
 import { getCompanion } from "./core/companion.mjs";
-import { checkDirection, decide, finish, getState, setIntent } from "./core/service.mjs";
-import { resolveProjectDir } from "./core/storage.mjs";
+import { checkDirection, decide, finish, getState, markDelivered, setIntent } from "./core/service.mjs";
+import { resolveProjectDir, stateForDecision } from "./core/storage.mjs";
 
 const SERVER_INFO = { name: "hoop", version: "0.1.0" };
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
+const sessionProperty = { type: "string", description: "The exact Hoop session ID injected by the host hook. Keep it unchanged for this coding-agent thread." };
 
 const tools = [
   {
@@ -12,7 +13,7 @@ const tools = [
     description: "Read the current human direction, agent trajectory, alignment state, and any unresolved direction fork.",
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: { session_id: sessionProperty },
       additionalProperties: false
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
@@ -26,7 +27,8 @@ const tools = [
       required: ["prompt"],
       properties: {
         prompt: { type: "string", description: "The user's own task or correction." },
-        new_task: { type: "boolean", description: "Set true only when this begins a distinct task." }
+        new_task: { type: "boolean", description: "Set true only when this begins a distinct task." },
+        session_id: sessionProperty
       },
       additionalProperties: false
     },
@@ -44,7 +46,8 @@ const tools = [
         why: { type: "string", description: "Why this direction matters now." },
         impact: { type: "string", enum: ["low", "medium", "high"] },
         reversibility: { type: "string", enum: ["easy", "moderate", "hard"] },
-        alternatives: { type: "array", items: { type: "string" }, maxItems: 5 }
+        alternatives: { type: "array", items: { type: "string" }, maxItems: 5 },
+        session_id: sessionProperty
       },
       additionalProperties: false
     },
@@ -58,7 +61,8 @@ const tools = [
       type: "object",
       properties: {
         decision_id: { type: "string", description: "The decision_id returned by hoop_check_direction." },
-        timeout_seconds: { type: "number", minimum: 1, maximum: 300, description: "How long to wait before falling back to an inline question. Defaults to 90 seconds." }
+        timeout_seconds: { type: "number", minimum: 1, maximum: 300, description: "How long to wait before falling back to an inline question. Defaults to 90 seconds." },
+        session_id: sessionProperty
       },
       additionalProperties: false
     },
@@ -73,7 +77,9 @@ const tools = [
       required: ["action"],
       properties: {
         action: { type: "string", enum: ["stay", "compare", "ignore"] },
-        note: { type: "string", description: "Optional human-authored clarification." }
+        note: { type: "string", description: "Optional human-authored clarification." },
+        decision_id: { type: "string", description: "The decision_id being resolved." },
+        session_id: sessionProperty
       },
       additionalProperties: false
     },
@@ -86,7 +92,8 @@ const tools = [
     inputSchema: {
       type: "object",
       properties: {
-        summary: { type: "string", description: "Concise description of the completed result." }
+        summary: { type: "string", description: "Concise description of the completed result." },
+        session_id: sessionProperty
       },
       additionalProperties: false
     },
@@ -103,6 +110,7 @@ function textResult(value, isError = false) {
 
 function compactState(state) {
   return {
+    session: state.session,
     status: state.status,
     stance: state.stance,
     muted: state.muted,
@@ -120,8 +128,10 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function awaitDecision(projectDir, args = {}) {
-  const initial = getState(projectDir);
+async function awaitDecision(projectDir, args = {}, fallbackSessionId = "local") {
+  const routed = args.decision_id ? stateForDecision(projectDir, String(args.decision_id)) : null;
+  const sessionId = routed?.session?.id || args.session_id || fallbackSessionId;
+  const initial = getState(projectDir, sessionId);
   const decisionId = String(args.decision_id || initial.pendingDecision?.id || "");
   if (!decisionId) {
     return { ok: false, status: "no_pending_decision", instruction: "There is no direction card to wait for." };
@@ -131,8 +141,9 @@ async function awaitDecision(projectDir, args = {}) {
   const deadline = Date.now() + timeoutSeconds * 1000;
 
   while (Date.now() < deadline) {
-    const state = getState(projectDir);
+    const state = getState(projectDir, sessionId);
     if (state.lastDecision?.decisionId === decisionId) {
+      markDelivered(projectDir, sessionId, state.lastDecision.id);
       return {
         ok: true,
         status: "decided",
@@ -161,22 +172,24 @@ async function awaitDecision(projectDir, args = {}) {
   };
 }
 
-async function handleTool(name, args, projectDir) {
+async function handleTool(name, args, projectDir, fallbackSessionId) {
+  const routed = args.decision_id ? stateForDecision(projectDir, String(args.decision_id)) : null;
+  const sessionId = routed?.session?.id || args.session_id || fallbackSessionId;
   if (name === "hoop_get_state") {
-    return textResult(compactState(getState(projectDir)));
+    return textResult(compactState(getState(projectDir, sessionId)));
   }
   if (name === "hoop_capture_intent") {
-    const state = setIntent(projectDir, args.prompt, { newTask: args.new_task === true, source: "mcp" });
+    const state = setIntent(projectDir, args.prompt, { newTask: args.new_task === true, source: "mcp", sessionId });
     return textResult({ ok: true, state: compactState(state) });
   }
   if (name === "hoop_check_direction") {
-    const payload = checkDirection(projectDir, {
+    const payload = await checkDirection(projectDir, {
       direction: args.direction,
       why: args.why,
       impact: args.impact,
       reversibility: args.reversibility,
       alternatives: args.alternatives
-    });
+    }, sessionId);
     const humanAttentionNeeded = ["fork", "drift"].includes(payload.result.status) && !payload.state.muted;
     const companion = getCompanion(projectDir);
     const decisionId = payload.state.pendingDecision?.id || null;
@@ -193,14 +206,14 @@ async function handleTool(name, args, projectDir) {
     });
   }
   if (name === "hoop_await_decision") {
-    return textResult(await awaitDecision(projectDir, args));
+    return textResult(await awaitDecision(projectDir, args, sessionId));
   }
   if (name === "hoop_record_decision") {
-    const payload = decide(projectDir, args.action, args.note);
+    const payload = decide(projectDir, args.action, args.note, sessionId, { decisionId: args.decision_id });
     return textResult(payload.result, payload.result.ok === false);
   }
   if (name === "hoop_finish") {
-    const payload = finish(projectDir, args.summary);
+    const payload = finish(projectDir, args.summary, sessionId);
     return textResult(payload.result);
   }
   return textResult(`Unknown tool: ${name}`, true);
@@ -216,6 +229,7 @@ function errorResponse(id, code, message, data) {
 
 export async function runMcpServer(options = {}) {
   const projectDir = resolveProjectDir(options.projectDir);
+  const fallbackSessionId = options.sessionId || `mcp-${process.pid}`;
   let initialized = false;
   let buffer = "";
 
@@ -254,7 +268,7 @@ export async function runMcpServer(options = {}) {
         send({ jsonrpc: "2.0", id, result: { tools } });
       } else if (method === "tools/call") {
         if (!initialized) throw new Error("MCP server has not been initialized.");
-        const result = await handleTool(request.params?.name, request.params?.arguments || {}, projectDir);
+        const result = await handleTool(request.params?.name, request.params?.arguments || {}, projectDir, fallbackSessionId);
         send({ jsonrpc: "2.0", id, result });
       } else if (id !== undefined) {
         send(errorResponse(id, -32601, `Method not found: ${method}`));

@@ -1,14 +1,14 @@
 {
-  "name": "Hoop Direction Companion",
+  "name": "Hoop",
   "short_name": "Hoop",
-  "description": "A lightweight direction layer for coding agents.",
-  "start_url": "/overlay.html",
+  "description": "对照你的要求和 Codex 回复，发现明确冲突时提醒。",
+  "start_url": "/",
   "display": "standalone",
-  "background_color": "#07080c",
-  "theme_color": "#090a0f",
+  "background_color": "#fbfaf7",
+  "theme_color": "#b04a30",
   "icons": [
     {
-      "src": "/hoop-mark.svg",
+      "src": "hoop-mark.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

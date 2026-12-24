@@ -7,8 +7,10 @@ Hoop is early and deliberately narrow. Before adding a feature, explain which re
 ```bash
 npm test
 npm run check
-npm run demo
+npm run overlay
 ```
+
+On macOS 26 or newer, verify the native glass host with `./script/build_and_run.sh --verify`.
 
 There are no third-party runtime packages. Please preserve that until a dependency has a concrete, measured benefit.
 

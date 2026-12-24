@@ -62,10 +62,12 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
     };
   }
 
-  const isNew = options.newTask === true || !state.mission.raw || ["dormant", "resolved"].includes(state.status);
+  const isNew = options.newTask === true || !state.mission.raw;
   const constraints = extractConstraints(raw);
 
   state.status = "listening";
+  state.observation.checkingUntil = 0;
+  state.observation.queued = false;
   if (isNew) {
     state.mission.raw = raw;
     state.mission.summary = summarizeIntent(raw);
@@ -81,11 +83,13 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
       reversibility: "easy",
       updatedAt: nowIso()
     };
-    state.alignment = { score: 1, reasons: [] };
+    state.alignment = { score: null, reasons: [] };
     addTimeline(state, "intent", "Direction captured", state.mission.summary);
   } else {
+    state.mission.raw = `${state.mission.raw}\n${raw}`.slice(-4200);
+    state.pendingDecision = null;
+    state.lastDecision = null;
     if (looksLikeCorrection(raw)) {
-      state.mission.raw = `${state.mission.raw}\n${raw}`.slice(-4200);
       state.mission.summary = summarizeIntent(raw) || state.mission.summary;
       state.mission.constraints = uniqueText([...state.mission.constraints, ...constraints]).slice(-12);
       addTimeline(state, "correction", "Direction refined", summarizeIntent(raw));
@@ -95,7 +99,8 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
   }
 
   state.mission.updatedAt = nowIso();
-  state.status = "aligned";
+  state.alignment = { score: null, reasons: [] };
+  state.status = "listening";
   state.updatedAt = nowIso();
   return state;
 }
@@ -111,6 +116,7 @@ export function missionContext(state) {
 
   return [
     "Hoop is a lightweight, advisory direction companion. Work normally and do not ask for approval on routine steps.",
+    `Hoop session ID: ${state.session.id || "local"}. Pass this exact value as session_id in every Hoop MCP tool call.`,
     `Current human direction: ${state.mission.summary || "Not captured yet."}`,
     "Explicit constraints:",
     constraints,

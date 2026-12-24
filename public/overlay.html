@@ -1,160 +1,109 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#090a0f" />
-    <title>Mini Hoop</title>
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/overlay.css" />
-  </head>
-  <body>
-    <div class="aurora aurora-one"></div>
-    <div class="aurora aurora-two"></div>
-
-    <main class="mini-shell" aria-label="Mini Hoop direction companion">
-      <header class="mini-topbar">
-        <div class="mini-brand">
-          <svg viewBox="0 0 40 40" aria-hidden="true">
-            <circle class="mark-track" cx="20" cy="20" r="13"></circle>
-            <path class="mark-human" d="M 8.6 24.8 A 13 13 0 1 1 29.4 29.4"></path>
-            <path class="mark-agent" d="M 29.7 10.5 A 11.2 11.2 0 1 1 10.2 13.4"></path>
-          </svg>
-          <div>
-            <strong>Hoop</strong>
-            <span>direction companion</span>
-          </div>
-        </div>
-
-        <div class="top-actions">
-          <span class="local-state" id="connection"><i></i>local</span>
-          <button class="round-button" id="openFull" title="Open the full playground" aria-label="Open the full playground">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v14h14v-3M12 5h7v7M19 5l-9 9"></path></svg>
-          </button>
-        </div>
-      </header>
-
-      <section class="visual-stage" id="visualStage">
-        <div class="halo halo-one"></div>
-        <div class="halo halo-two"></div>
-
-        <div class="ring-wrap" id="ringWrap" data-state="dormant">
-          <svg class="direction-ring" viewBox="0 0 240 240" role="img" aria-labelledby="miniRingTitle miniRingDesc">
-            <title id="miniRingTitle">Human and agent direction</title>
-            <desc id="miniRingDesc">Two arcs move together when aligned and separate when a meaningful fork appears.</desc>
-            <defs>
-              <linearGradient id="miniHuman" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#ff9bcf"></stop>
-                <stop offset="0.5" stop-color="#b98aff"></stop>
-                <stop offset="1" stop-color="#7f74ff"></stop>
-              </linearGradient>
-              <linearGradient id="miniAgent" x1="1" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#66ecff"></stop>
-                <stop offset="0.5" stop-color="#6caeff"></stop>
-                <stop offset="1" stop-color="#a080ff"></stop>
-              </linearGradient>
-              <linearGradient id="miniResolve" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#91ffd8"></stop>
-                <stop offset="1" stop-color="#5edcff"></stop>
-              </linearGradient>
-              <filter id="miniGlow" x="-70%" y="-70%" width="240%" height="240%">
-                <feGaussianBlur stdDeviation="4" result="blur"></feGaussianBlur>
-                <feMerge><feMergeNode in="blur"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
-              </filter>
-            </defs>
-            <circle class="ring-track outer" cx="120" cy="120" r="78"></circle>
-            <circle class="ring-track inner" cx="120" cy="120" r="62"></circle>
-            <circle class="arc human" cx="120" cy="120" r="78"></circle>
-            <circle class="arc agent" cx="120" cy="120" r="62"></circle>
-            <circle class="center-bloom" cx="120" cy="120" r="38"></circle>
-          </svg>
-
-          <div class="ring-copy">
-            <i></i>
-            <strong id="stateLabel">Dormant</strong>
-            <span id="stateCaption">Waiting quietly</span>
-          </div>
-        </div>
-
-        <div class="path-map" id="pathMap" data-state="dormant" aria-hidden="true">
-          <svg viewBox="0 0 360 96">
-            <defs>
-              <linearGradient id="humanPath" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#ff9bcf"></stop><stop offset="1" stop-color="#aa82ff"></stop>
-              </linearGradient>
-              <linearGradient id="agentPath" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#6caeff"></stop><stop offset="1" stop-color="#65e7ff"></stop>
-              </linearGradient>
-            </defs>
-            <path class="path human-path" d="M24 48 C108 48 126 48 180 48 S276 48 336 48"></path>
-            <path class="path agent-path" d="M24 48 C108 48 126 48 180 48 S276 48 336 48"></path>
-            <circle class="path-dot human-dot" cx="24" cy="48" r="4"></circle>
-            <circle class="path-dot agent-dot" cx="24" cy="48" r="4"></circle>
-            <circle class="path-end human-end" cx="336" cy="48" r="4"></circle>
-            <circle class="path-end agent-end" cx="336" cy="48" r="4"></circle>
-          </svg>
-          <span class="path-label you">YOU</span>
-          <span class="path-label agent-label">AGENT</span>
-        </div>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f5f3ed" />
+  <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
+  <title>Hoop</title>
+  <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
+  <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./overlay.css" />
+</head>
+<body>
+  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
+    <header class="topbar">
+      <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
+        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
+          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
+          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
+          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
+          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
+          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
+        </svg>
+        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
+      </button>
+      <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
+        <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </header>
+    <div id="mainView" class="main-view" hidden>
+      <section id="setupView" hidden>
+        <h1>连接 Codex</h1>
+        <p class="intro">选择项目，连接一个用于检查的模型。</p>
+        <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
+        <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
+        <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
+        <button class="primary wide" id="startObserver">连接模型并开始</button>
       </section>
-
-      <section class="quiet-copy" id="quietCopy">
-        <strong id="statusSentence">Nothing needs your attention.</strong>
-        <span>Hoop stays out of the way while the directions move together.</span>
+      <section id="taskView" hidden>
+        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
+        <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
+        <p class="status-detail" id="statusDetail" role="status"></p>
+        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
+        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
+        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
+        <div id="directionCard" class="direction-card" hidden>
+          <p class="difference" id="difference"></p>
+          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
+            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
+            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
+          </details>
+          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
+          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+        </div>
+        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
+        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
       </section>
-
-      <section class="direction-card" id="directionCard" hidden aria-live="polite">
-        <div class="card-kicker">
-          <div><span class="spark"></span><span>one direction worth noticing</span></div>
-          <button id="cardClose" aria-label="Ignore this suggestion">×</button>
-        </div>
-        <h1 id="decisionTitle">A different direction is forming</h1>
-
-        <div class="direction-pair">
-          <article class="direction human-direction">
-            <span>YOU</span>
-            <p id="humanDirection">Keep the existing direction.</p>
-          </article>
-          <div class="split-mark"><i></i><i></i></div>
-          <article class="direction agent-direction">
-            <span>AGENT</span>
-            <p id="agentDirection">A different implementation is forming.</p>
-          </article>
-        </div>
-
-        <p class="reason" id="decisionReason"></p>
-
-        <div class="actions">
-          <button class="primary" data-decision="stay"><kbd>1</kbd><span>Stay with mine</span></button>
-          <button data-decision="compare"><kbd>2</kbd><span>Compare</span></button>
-          <button class="ghost" data-decision="ignore"><kbd>3</kbd><span>Let it go</span></button>
-        </div>
-      </section>
-
-      <section class="mini-context" id="miniContext">
-        <button class="context-toggle" id="contextToggle" aria-expanded="false">
-          <span><i id="contextDot"></i><strong id="contextTitle">No active mission</strong></span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"></path></svg>
-        </button>
-        <div class="context-body" id="contextBody" hidden>
-          <div><span>Human direction</span><p id="missionText">No direction captured yet.</p></div>
-          <div><span>Agent trajectory</span><p id="trajectoryText">Waiting quietly.</p></div>
-          <div class="context-footer">
-            <span id="alignmentText">alignment —</span>
-            <button id="muteButton">quiet for this task</button>
-          </div>
-        </div>
-      </section>
-
-      <footer class="mini-footer">
-        <button class="sample-button" id="sampleButton"><span>Try the sample fork</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 7 8 5-8 5V7Z"></path></svg></button>
-        <span class="advisory">suggests, never blocks</span>
-      </footer>
-
-      <div class="toast" id="toast" role="status"></div>
-    </main>
-
-    <script type="module" src="/overlay.js"></script>
-  </body>
+    </div>
+    <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
+      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
+      <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
+      <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
+      <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
+      <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
+      <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
+        <p class="field-note" id="usageDetails"></p>
+        <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
+        <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
+      </details>
+      <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
+      <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
+    </section>
+    <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
+      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
+      <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
+      <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
+      <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
+      <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
+    </section>
+    <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
+      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
+      <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
+      <form id="analyzerForm">
+        <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
+        <div id="customModel" hidden><label>接口地址<input id="analyzerEndpoint" type="url" required spellcheck="false" /></label><label>模型名称<input id="analyzerModel" required spellcheck="false" /></label></div>
+        <label>API 密钥<input id="analyzerKey" type="password" autocomplete="off" /></label>
+        <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
+        <p class="field-note" id="keyStorage"></p>
+        <output id="analyzerStatus" role="status"></output>
+        <button class="primary wide" id="saveModel" type="submit">连接并保存</button>
+        <p class="setup-footnote">连接测试使用固定示例。</p>
+      </form>
+    </section>
+    <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
+      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
+      <p class="panel-intro" id="sessionsScope"></p>
+      <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
+      <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
+      <div id="sessionList"></div>
+    </section>
+    <div class="toast" id="toast" role="status" hidden></div>
+  </main>
+  <script type="module" src="./overlay.js"></script>
+</body>
 </html>

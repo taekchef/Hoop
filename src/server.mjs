@@ -3,17 +3,23 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  analyzerConfig,
   checkDirection,
+  configureAnalyzer,
   decide,
   events,
   getState,
   reset,
   setIntent,
   setMuted,
-  setStance
+  setStance,
+  verifyAnalyzer
 } from "./core/service.mjs";
 import { clearCompanion, writeCompanion } from "./core/companion.mjs";
-import { resolveProjectDir, statePath } from "./core/storage.mjs";
+import { listStates, loadState, resolveProjectDir } from "./core/storage.mjs";
+import { doctor, install, uninstall } from "./integrations/install.mjs";
+import { createCodexObserver, discoverCodexProjects } from "./integrations/codex-observer.mjs";
+import { usageReport } from "./core/usage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, "../public");
@@ -55,7 +61,7 @@ async function bodyJson(request, limit = 1_000_000) {
 }
 
 function serveStatic(response, pathname) {
-  const requested = pathname === "/" ? "/index.html" : pathname;
+  const requested = pathname === "/" ? "/overlay.html" : pathname;
   const safePath = path.normalize(requested).replace(/^(\.\.[/\\])+/, "");
   const file = path.join(publicDir, safePath);
   if (!file.startsWith(publicDir)) return false;
@@ -66,7 +72,7 @@ function serveStatic(response, pathname) {
     response.writeHead(200, {
       "Content-Type": mimeTypes[path.extname(file)] || "application/octet-stream",
       "Content-Length": body.length,
-      "Cache-Control": path.extname(file) === ".html" ? "no-store" : "public, max-age=300"
+      "Cache-Control": "no-store"
     });
     response.end(body);
     return true;
@@ -76,19 +82,27 @@ function serveStatic(response, pathname) {
 }
 
 export function createHoopServer(options = {}) {
-  const projectDir = resolveProjectDir(options.projectDir);
+  let projectDir = resolveProjectDir(options.projectDir);
+  let needsSelection = Boolean(options.needsSelection);
+  let observer = createCodexObserver(projectDir, { ...options.observer, startPaused: needsSelection });
   const clients = new Set();
-  const watchedStateFile = statePath(projectDir);
+  let selectedSessionId = options.sessionId || "";
+  let pinnedSession = Boolean(options.sessionId);
   let lastBroadcast = "";
+  let emptyState = loadState(projectDir);
+
+  const activity = (s) => s.observation.activity === "running" && Date.now() - Date.parse(s.observation.lastEventAt) > 10 * 60_000 ? "unknown" : s.observation.activity;
+  const taskStates = () => listStates(projectDir).filter((s) => s.mission.raw && s.session.id !== "preview");
+  const visibleState = () => {
+    if (selectedSessionId) return loadState(projectDir, selectedSessionId);
+    const states = taskStates();
+    return states.find((s) => !s.muted && s.pendingDecision)
+      || states.find((s) => !s.muted && activity(s) === "running")
+      || states.find((s) => !s.muted) || states[0] || emptyState;
+  };
 
   const broadcast = (state) => {
-    const signature = JSON.stringify([
-      state.updatedAt,
-      state.status,
-      state.pendingDecision?.id || "",
-      state.lastDecision?.id || "",
-      state.muted
-    ]);
+    const signature = JSON.stringify(state);
     if (signature === lastBroadcast) return;
     lastBroadcast = signature;
     const payload = `data: ${JSON.stringify(state)}\n\n`;
@@ -97,14 +111,17 @@ export function createHoopServer(options = {}) {
 
   const onState = (state) => {
     if (state.project.root !== projectDir) return;
-    broadcast(state);
+    if (pinnedSession && state.session.id !== selectedSessionId) return;
+    if (!pinnedSession) selectedSessionId = "";
+    broadcast(visibleState());
   };
   events.on("state", onState);
 
-  fs.watchFile(watchedStateFile, { interval: 200 }, (current, previous) => {
-    if (current.mtimeMs === previous.mtimeMs && current.size === previous.size) return;
-    broadcast(getState(projectDir));
-  });
+  // ponytail: polling is enough for a handful of active coding sessions; switch to a file watcher only if session volume is measured in hundreds.
+  const statePoll = setInterval(() => {
+    broadcast(visibleState());
+  }, 1000);
+  statePoll.unref?.();
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url || "/", "http://127.0.0.1");
@@ -112,8 +129,16 @@ export function createHoopServer(options = {}) {
     response.setHeader("Referrer-Policy", "no-referrer");
 
     try {
+      const requestHost = new URL(`http://${request.headers.host}`).hostname;
+      if (!["127.0.0.1", "localhost", "[::1]"].includes(requestHost)) return sendJson(response, 403, { error: "Hoop 只接受本机访问。" });
+      // Local configuration and steering must not be writable by an unrelated website.
+      const origin = request.headers.origin;
+      if (origin && origin !== `http://${request.headers.host}`) return sendJson(response, 403, { error: "不接受其他网页发起的操作。" });
+      if (request.headers["sec-fetch-site"] === "cross-site") return sendJson(response, 403, { error: "不接受跨站请求。" });
+      if (request.method === "POST" && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
+      if (request.method === "POST" && request.headers["content-type"] && !request.headers["content-type"].startsWith("application/json")) return sendJson(response, 415, { error: "请使用 JSON 提交。" });
       if (request.method === "GET" && url.pathname === "/api/state") {
-        return sendJson(response, 200, getState(projectDir));
+        return sendJson(response, 200, visibleState());
       }
 
       if (request.method === "GET" && url.pathname === "/events") {
@@ -122,7 +147,7 @@ export function createHoopServer(options = {}) {
           "Cache-Control": "no-cache",
           Connection: "keep-alive"
         });
-        response.write(`data: ${JSON.stringify(getState(projectDir))}\n\n`);
+        response.write(`data: ${JSON.stringify(visibleState())}\n\n`);
         clients.add(response);
         request.on("close", () => clients.delete(response));
         return;
@@ -130,31 +155,124 @@ export function createHoopServer(options = {}) {
 
       if (request.method === "POST" && url.pathname === "/api/intent") {
         const body = await bodyJson(request);
-        return sendJson(response, 200, setIntent(projectDir, body.prompt, { newTask: body.newTask !== false, source: "ui" }));
+        const sessionId = body.session_id || selectedSessionId || "preview";
+        selectedSessionId = sessionId;
+        return sendJson(response, 200, setIntent(projectDir, body.prompt, { newTask: body.newTask !== false, source: "ui", sessionId }));
       }
 
       if (request.method === "POST" && url.pathname === "/api/check") {
         const body = await bodyJson(request);
-        return sendJson(response, 200, checkDirection(projectDir, body));
+        const sessionId = body.session_id || selectedSessionId || "preview";
+        selectedSessionId = sessionId;
+        return sendJson(response, 200, await checkDirection(projectDir, body, sessionId));
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/system") {
+        const state = visibleState();
+        return sendJson(response, 200, {
+          project: { name: path.basename(projectDir), path: projectDir, needsSelection },
+          session: state.session,
+          selection: { automatic: !pinnedSession, pending: taskStates().filter((s) => !s.muted && s.pendingDecision).length },
+          integrations: doctor(projectDir),
+          usage: usageReport(projectDir),
+          observer: observer.status()
+        });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/projects") {
+        return sendJson(response, 200, await discoverCodexProjects(options.observer?.sessionsRoot));
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/retry") {
+        const body = await bodyJson(request);
+        return sendJson(response, 200, await observer.recheck(body.session_id || visibleState().session.id));
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/project") {
+        const body = await bodyJson(request);
+        if (typeof body.path !== "string" || !path.isAbsolute(body.path)) throw new Error("请填写项目文件夹的完整路径。");
+        const next = fs.realpathSync(body.path);
+        if (!fs.statSync(next).isDirectory()) throw new Error("请选择文件夹。");
+        if (next === projectDir && !needsSelection) return sendJson(response, 200, { project: { name: path.basename(projectDir), path: projectDir } });
+        observer.close();
+        clearCompanion(projectDir);
+        projectDir = next;
+        needsSelection = false;
+        emptyState = loadState(projectDir);
+        observer = createCodexObserver(projectDir, options.observer);
+        selectedSessionId = "";
+        pinnedSession = false;
+        broadcast(visibleState());
+        return sendJson(response, 200, { project: { name: path.basename(projectDir), path: projectDir } });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/observer") {
+        const body = await bodyJson(request);
+        if (body.enabled && needsSelection) throw new Error("请先选择一个工作项目。");
+        return sendJson(response, 200, observer.setEnabled(body.enabled));
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/sessions") {
+        return sendJson(response, 200, taskStates().map((s) => ({
+          id: s.session.id, title: s.session.title || s.mission.summary, host: s.session.host,
+          updatedAt: s.observation.lastEventAt || s.updatedAt, pending: Boolean(s.pendingDecision && !s.muted),
+          selected: pinnedSession && s.session.id === selectedSessionId, observing: !s.muted,
+          activity: activity(s), independent: s.observation.source === "codex-local"
+        })));
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/session") {
+        const body = await bodyJson(request);
+        if (body.session_id && !listStates(projectDir).some((s) => s.session.id === body.session_id)) throw new Error("这项任务已不可用。");
+        selectedSessionId = body.session_id || "";
+        pinnedSession = Boolean(selectedSessionId);
+        broadcast(visibleState());
+        return sendJson(response, 200, visibleState());
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/integrations") {
+        const body = await bodyJson(request);
+        if (!["codex", "claude"].includes(body.host)) throw new Error("只支持连接 Codex 或 Claude Code。");
+        (body.connected === false ? uninstall : install)(body.host, projectDir);
+        return sendJson(response, 200, doctor(projectDir));
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/analyzer") {
+        return sendJson(response, 200, await analyzerConfig(projectDir));
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/analyzer") {
+        if (needsSelection) throw new Error("请先选择一个工作项目。");
+        return sendJson(response, 200, await configureAnalyzer(projectDir, await bodyJson(request)));
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/analyzer/test") {
+        if (needsSelection) throw new Error("请先选择一个工作项目。");
+        const body = await bodyJson(request);
+        return sendJson(response, 200, await verifyAnalyzer(projectDir, Object.keys(body).length ? body : undefined));
       }
 
       if (request.method === "POST" && url.pathname === "/api/decision") {
         const body = await bodyJson(request);
-        return sendJson(response, 200, decide(projectDir, body.action, body.note));
+        const sessionId = body.session_id || visibleState().session.id;
+        const payload = decide(projectDir, body.action, body.note, sessionId, { decisionId: body.decision_id, retainRule: body.retain_rule });
+        return sendJson(response, payload.result.ok ? 200 : 409, payload.result.ok ? payload : { error: payload.result.message });
       }
 
       if (request.method === "POST" && url.pathname === "/api/stance") {
         const body = await bodyJson(request);
-        return sendJson(response, 200, setStance(projectDir, body.stance));
+        return sendJson(response, 200, setStance(projectDir, body.stance, body.session_id || visibleState().session.id));
       }
 
       if (request.method === "POST" && url.pathname === "/api/mute") {
         const body = await bodyJson(request);
-        return sendJson(response, 200, setMuted(projectDir, body.muted));
+        if (typeof body.muted !== "boolean" || !taskStates().some((s) => s.session.id === (body.session_id || visibleState().session.id))) throw new Error("请选择有效任务并设置观察开关。");
+        return sendJson(response, 200, setMuted(projectDir, body.muted, body.session_id || visibleState().session.id));
       }
 
       if (request.method === "POST" && url.pathname === "/api/reset") {
-        return sendJson(response, 200, reset(projectDir));
+        const body = await bodyJson(request);
+        return sendJson(response, 200, reset(projectDir, body.session_id || selectedSessionId || "preview"));
       }
 
       if (request.method === "GET" && serveStatic(response, url.pathname)) return;
@@ -165,17 +283,18 @@ export function createHoopServer(options = {}) {
   });
 
   server.on("close", () => {
+    observer.close();
     events.off("state", onState);
-    fs.unwatchFile(watchedStateFile);
+    clearInterval(statePoll);
     for (const client of clients) client.end();
     clients.clear();
   });
 
-  return { server, projectDir };
+  return { server, projectDir, getProjectDir: () => projectDir };
 }
 
 export async function startServer(options = {}) {
-  const { server, projectDir } = createHoopServer(options);
+  const { server, projectDir, getProjectDir } = createHoopServer(options);
   const port = Number(options.port ?? process.env.HOOP_PORT ?? 4317);
   const host = options.host || "127.0.0.1";
   await new Promise((resolve, reject) => {
@@ -186,11 +305,11 @@ export async function startServer(options = {}) {
   const actualPort = typeof address === "object" && address ? address.port : port;
   const url = `http://${host}:${actualPort}`;
   writeCompanion(projectDir, { url, surface: options.surface || "overlay" });
-  const heartbeat = setInterval(() => writeCompanion(projectDir, { url, surface: options.surface || "overlay" }), 5_000);
+  const heartbeat = setInterval(() => writeCompanion(getProjectDir(), { url, surface: options.surface || "overlay" }), 5_000);
   heartbeat.unref?.();
   server.once("close", () => {
     clearInterval(heartbeat);
-    clearCompanion(projectDir);
+    clearCompanion(getProjectDir());
   });
   return { server, projectDir, host, port: actualPort, url };
 }

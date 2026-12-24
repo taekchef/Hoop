@@ -1,123 +1,52 @@
-# Hoop protocol and state model
+# Hoop 状态与接口
 
-## Stable operations
+共享操作：`getState`、`setIntent`、`checkDirection`、`decide`、`finish`，均按项目与任务标识路由。
 
-The core exposes five semantic operations independent of transport:
-
-```text
-getState(project)
-setIntent(project, prompt, options)
-checkDirection(project, proposal)
-decide(project, action, note)
-finish(project, summary)
-```
-
-The CLI, HTTP server, hooks, and MCP server all call these same operations.
-
-## State shape
-
-The persisted shape is versioned with `schemaVersion`.
-
-```json
-{
-  "schemaVersion": 1,
-  "status": "aligned",
-  "stance": "balance",
-  "muted": false,
-  "mission": {
-    "raw": "...",
-    "summary": "...",
-    "constraints": []
-  },
-  "trajectory": {
-    "summary": "...",
-    "impact": "medium",
-    "reversibility": "easy"
-  },
-  "alignment": {
-    "score": 1,
-    "reasons": []
-  },
-  "pendingDecision": null,
-  "lastDecision": {
-    "id": "decision-event-id",
-    "decisionId": "pending-decision-id",
-    "action": "stay",
-    "guidance": "Keep the peer-level model..."
-  },
-  "memory": { "rules": [] },
-  "suppressed": [],
-  "timeline": []
-}
-```
-
-## State transitions
+## 状态
 
 ```text
-dormant
-  └─ capture intent → listening → aligned
-
-aligned
-  ├─ aligned check → aligned
-  ├─ meaningful check → fork
-  └─ strong conflict → drift
-
-fork / drift
-  ├─ stay → resolved
-  ├─ compare → fork
-  └─ ignore → aligned + suppression signature
-
-resolved
-  └─ new task → listening → aligned
+dormant → listening
+listening → aligned / fork / drift / unknown
+fork / drift → resolved（保持、比较或忽略）
+resolved → listening（同任务收到新要求或回复）
 ```
 
-No transition grants or removes host permissions.
+捕获要求不是方向一致。未检查和检查失败时 `alignment.score` 为 null；界面不显示百分比。回合结束与任务结束分开，Stop 不会清空同一任务的原始要求。
 
-## MCP transport
+外部观察元数据位于 `observation`，包含来源、读取位置、有限证据、最后事件时间、检查标识和错误。内部推理与工具输出不保存。
 
-`hoop mcp` is a stdio server using newline-delimited JSON-RPC. It supports:
+`observation.checkingUntil` 是正在执行的检查截止时间，只有共享检查操作能设置；结束、取消或用户发来新要求时清零。前端不会把单独的 `listening` 状态当作模型正在执行，也不会让过期检查持续运动。圆环和文字统一由 `public/status.js` 决定；已保存但未送达的决定显示等待，读取确认显示完成，均不等于方向已经落实。
 
-- `initialize`;
-- `notifications/initialized`;
-- `ping`;
-- `tools/list`;
-- `tools/call`.
+## 决定
 
-The six tools include `hoop_await_decision`. When Mini Hoop is running, the agent can check a direction, wait on the returned `decision_id`, and receive the human's click as steering guidance in the same MCP session. If the visual companion is absent or the wait expires, the tool instructs the host to ask the same question inline.
+`pendingDecision` 含不可变的决定标识、方向证据和完整候选纠正文字。界面提交 `session_id` 与 `decision_id`，服务拒绝已过期的决定。
 
-The server writes protocol messages to stdout and diagnostics to stderr.
+`lastDecision` 含实际确认的 action、guidance 和 delivery。只有工具实际读取，delivery 才从 pending 变为 received。忽略时 guidance 为空；保留规则须显式传入 `retain_rule: true`。
 
-The six v0.1 tools are:
+## MCP
 
-```text
-hoop_get_state
-hoop_capture_intent
-hoop_check_direction
-hoop_await_decision
-hoop_record_decision
-hoop_finish
-```
+标准输入输出使用逐行 JSON-RPC：
+`initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。
 
-When `hoop_check_direction` finds a fork or drift, it returns a `decision_id`. If a live visual companion is detected, the host calls `hoop_await_decision`. The wait resolves when the human clicks the matching Mini Hoop card, returning the action and concrete guidance to the same agent session. If no companion is available or the wait times out, the host asks inline and records the answer with `hoop_record_decision`.
+工具：
+`hoop_get_state`、`hoop_capture_intent`、`hoop_check_direction`、`hoop_await_decision`、`hoop_record_decision`、`hoop_finish`。
 
-## Cross-process visual bridge
+等待工具通过决定标识找到原任务，返回用户确认的完整文字。协议输出只写 stdout，诊断写 stderr。
 
-The MCP process and visual server coordinate only through short-lived local files:
+## HTTP
 
 ```text
-.hoop/state.json       compact mission, pending decision, last decision
-.hoop/companion.json   live companion heartbeat; safe to delete
-```
-
-The visual server watches `state.json` and broadcasts changes over SSE. A decision POST updates `lastDecision`, which the waiting MCP tool observes by `decision_id`. Both files are local, and both paths fail open.
-
-## HTTP API
-
-The local companion exposes:
-
-```text
-GET  /api/state
-GET  /events
+GET  /api/state          当前选中任务
+GET  /api/system         项目、配置安装状态与观察能力
+GET  /api/sessions       所选项目中的任务
+GET  /events             状态事件流
+POST /api/project       更换项目（绝对文件夹路径）
+POST /api/session       选择任务
+POST /api/observer      开始或暂停独立观察
+GET  /api/analyzer      模型配置，不返回密钥
+POST /api/analyzer      保存模型配置
+POST /api/analyzer/test 测试填写的配置，不保存
+POST /api/integrations 安装或移除合作式工具配置
 POST /api/intent
 POST /api/check
 POST /api/decision
@@ -126,15 +55,4 @@ POST /api/mute
 POST /api/reset
 ```
 
-It binds to loopback by default.
-
-## Host guidance contract
-
-The prompt hook injects a compact instruction with four guarantees:
-
-1. work normally;
-2. do not ask for routine approval;
-3. call Hoop only for meaningful direction forks;
-4. treat Hoop as advisory.
-
-Do not expand this context into a large system prompt. Smallness is part of the product.
+服务接受本机 Host，拒绝跨站来源的请求。项目切换停止旧观察器，任务操作保持各自提交范围。

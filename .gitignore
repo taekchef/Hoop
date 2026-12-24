@@ -1,9 +1,16 @@
 .DS_Store
 node_modules/
+.build/
+dist/
 .hoop/state.json
 .hoop/state.json.tmp-*
+.hoop/sessions/
 coverage/
 *.log
 .hoop/companion.json
 .hoop/mcp.json
 .hoop/*.tmp-*
+.hoop/analyzer.json
+.hoop/observer.json
+.hoop/usage.json
+.hoop/usage.json.lock

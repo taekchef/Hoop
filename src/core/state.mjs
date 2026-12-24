@@ -7,7 +7,8 @@ export const HOOP_STATES = [
   "aligned",
   "fork",
   "drift",
-  "resolved"
+  "resolved",
+  "unknown"
 ];
 
 export const STANCES = ["follow", "balance", "question"];
@@ -44,9 +45,10 @@ export function defaultState(projectDir = process.cwd()) {
       updatedAt: timestamp
     },
     alignment: {
-      score: 1,
+      score: null,
       reasons: []
     },
+    observation: { source: "", cursor: 0, evidence: [], checkedId: "", checkingUntil: 0, lastEventAt: "", sleeping: false, activity: "unknown", error: "", queued: false, lastCheckAt: 0 },
     pendingDecision: null,
     lastDecision: null,
     memory: {
@@ -69,6 +71,7 @@ export function sanitizeState(input, projectDir = process.cwd()) {
     mission: { ...base.mission, ...(state.mission || {}) },
     trajectory: { ...base.trajectory, ...(state.trajectory || {}) },
     alignment: { ...base.alignment, ...(state.alignment || {}) },
+    observation: { ...base.observation, ...(state.observation || {}) },
     lastDecision: state.lastDecision && typeof state.lastDecision === "object" ? state.lastDecision : null,
     memory: { ...base.memory, ...(state.memory || {}) }
   };
@@ -76,7 +79,8 @@ export function sanitizeState(input, projectDir = process.cwd()) {
   if (!HOOP_STATES.includes(result.status)) result.status = "dormant";
   if (!STANCES.includes(result.stance)) result.stance = "balance";
   result.mission.constraints = uniqueText((result.mission.constraints || []).map((item) => cleanText(item, 260))).slice(0, 12);
-  result.alignment.score = Math.min(1, Math.max(0, Number(result.alignment.score) || 0));
+  result.alignment.score = result.alignment.score == null ? null : Math.min(1, Math.max(0, Number(result.alignment.score) || 0));
+  result.observation.evidence = (result.observation.evidence || []).slice(-12);
   result.alignment.reasons = unique((result.alignment.reasons || []).map((item) => cleanText(item, 260))).slice(0, 12);
   result.memory.rules = (result.memory.rules || []).slice(-40);
   result.suppressed = unique((result.suppressed || []).map((item) => cleanText(item, 160))).slice(-40);

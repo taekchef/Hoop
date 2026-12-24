@@ -1,269 +1,351 @@
-const $ = (selector, root = document) => root.querySelector(selector);
-const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+import { companionStatus } from "./status.js";
 
-const elements = {
-  shell: $(".mini-shell"),
-  ring: $("#ringWrap"),
-  pathMap: $("#pathMap"),
-  humanPath: $(".human-path"),
-  agentPath: $(".agent-path"),
-  humanEnd: $(".human-end"),
-  agentEnd: $(".agent-end"),
-  stateLabel: $("#stateLabel"),
-  stateCaption: $("#stateCaption"),
-  statusSentence: $("#statusSentence"),
-  quietCopy: $("#quietCopy"),
-  card: $("#directionCard"),
-  cardClose: $("#cardClose"),
-  decisionTitle: $("#decisionTitle"),
-  humanDirection: $("#humanDirection"),
-  agentDirection: $("#agentDirection"),
-  decisionReason: $("#decisionReason"),
-  contextToggle: $("#contextToggle"),
-  contextBody: $("#contextBody"),
-  contextDot: $("#contextDot"),
-  contextTitle: $("#contextTitle"),
-  missionText: $("#missionText"),
-  trajectoryText: $("#trajectoryText"),
-  alignmentText: $("#alignmentText"),
-  muteButton: $("#muteButton"),
-  sampleButton: $("#sampleButton"),
-  openFull: $("#openFull"),
-  connection: $("#connection"),
-  toast: $("#toast")
-};
+const $ = (id) => document.getElementById(id);
+const panels = [...document.querySelectorAll(".panel")];
+let state;
+let system;
+let config;
+let connected = false;
+let expanded = false;
+let activePanel = "";
+let busy = false;
+let toastTimer;
+let lastAttention = "";
+let lastNativeHeight = 0;
+let previousReceipt;
+let sessions = [];
+let modelStartsObserver = false;
+let changingProject = false;
+const panelHistory = [];
+const changingSessions = new Set();
+const hostName = (host) => ({ codex: "Codex", claude: "Claude Code" }[host] || "编程助手");
+const text = (id, value) => { $(id).textContent = value || ""; };
 
-const copy = {
-  dormant: ["Dormant", "Waiting quietly", "Nothing needs your attention."],
-  listening: ["Listening", "Finding the shape of the task", "Hoop is understanding your direction."],
-  aligned: ["Aligned", "Moving together", "Nothing needs your attention."],
-  fork: ["Fork", "A meaningful choice appeared", "One direction is worth noticing."],
-  drift: ["Drift", "The paths may be separating", "A gentle correction may help."],
-  resolved: ["Resolved", "Your choice is folded back in", "The directions are coming together again."]
-};
-
-let currentState = null;
-let toastTimer = null;
-let sampleRunning = false;
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function api(path, options = {}) {
-  const response = await fetch(path, {
-    method: options.method || "GET",
-    headers: options.body ? { "Content-Type": "application/json" } : undefined,
-    body: options.body ? JSON.stringify(options.body) : undefined
-  });
+async function api(url, body) {
+  const response = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", ...(system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}) }, body: JSON.stringify(body) });
   const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || "Hoop request failed");
+  if (!response.ok) throw new Error(payload.error || "操作未完成，请重试。");
   return payload;
 }
-
-function showToast(message) {
-  elements.toast.textContent = message;
-  elements.toast.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 2200);
+function toast(message) {
+  text("toast", message); $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
 }
-
-
-function truncate(value, max = 150) {
-  const text = String(value || "").trim();
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+function sizeNative() {
+  const content = activePanel ? $(activePanel) : $("mainView");
+  const compact = !activePanel && !expanded;
+  $("companion").dataset.compact = String(compact);
+  const height = compact ? 60 : Math.min(660, 81 + content.scrollHeight);
+  const width = compact ? 264 : 384;
+  const size = width + ":" + height;
+  if (size !== lastNativeHeight) {
+    window.webkit?.messageHandlers?.resize?.postMessage({ height, width });
+    lastNativeHeight = size;
+  }
 }
-
-function render(state, options = {}) {
-  currentState = state;
-  const status = state.status || "dormant";
-  const stateCopy = copy[status] || copy.dormant;
+function panel(name = "", remember = true) {
+  if (name && name !== activePanel && remember) panelHistory.push(activePanel);
+  if (!name && remember) panelHistory.length = 0;
+  activePanel = name;
+  panels.forEach((p) => { p.hidden = p.id !== name; });
+  $("mainView").hidden = Boolean(name) || !expanded;
+  $("settingsButton").setAttribute("aria-expanded", String(name === "settingsPanel"));
+  sizeNative();
+  if (name) $(name).querySelector("button")?.focus();
+}
+function backPanel() { panel(panelHistory.pop() || "", false); render(); }
+function relativeTime(value) {
+  if (!value || !Number.isFinite(Date.parse(value))) return "";
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60000));
+  if (minutes < 1) return "刚刚更新";
+  if (minutes < 60) return minutes + " 分钟前更新";
+  return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+}
+function render() {
+  if (!state || !system) return;
+  const observing = system.observer.enabled;
+  const hasTask = Boolean(state.mission.raw);
+  const independent = state.observation.source === "codex-local";
   const pending = state.pendingDecision;
-  const shouldShow = Boolean(pending && !state.muted && ["fork", "drift"].includes(status) && !options.hideDecision);
-
-  elements.ring.dataset.state = status;
-  elements.pathMap.dataset.state = status;
-  elements.shell.classList.toggle("has-decision", shouldShow);
-
-  const pathGeometry = {
-    fork: {
-      human: "M24 48 C95 48 122 38 180 28 S278 22 336 22",
-      agent: "M24 48 C95 48 122 58 180 68 S278 74 336 74",
-      humanY: 22,
-      agentY: 74
-    },
-    drift: {
-      human: "M24 48 C95 48 122 34 180 18 S278 14 336 12",
-      agent: "M24 48 C95 48 122 62 180 79 S278 83 336 86",
-      humanY: 12,
-      agentY: 86
-    },
-    aligned: {
-      human: "M24 48 C108 48 126 48 180 48 S276 48 336 48",
-      agent: "M24 48 C108 48 126 48 180 48 S276 48 336 48",
-      humanY: 48,
-      agentY: 48
-    }
-  };
-  const geometry = pathGeometry[status] || pathGeometry.aligned;
-  elements.humanPath.setAttribute("d", geometry.human);
-  elements.agentPath.setAttribute("d", geometry.agent);
-  elements.humanEnd.setAttribute("cy", geometry.humanY);
-  elements.agentEnd.setAttribute("cy", geometry.agentY);
-  elements.stateLabel.textContent = stateCopy[0];
-  elements.stateCaption.textContent = stateCopy[1];
-  elements.statusSentence.textContent = state.muted ? "Quiet for this task." : stateCopy[2];
-  elements.quietCopy.classList.toggle("hidden", shouldShow);
-  elements.card.hidden = !shouldShow;
-
-  if (shouldShow) {
-    elements.decisionTitle.textContent = pending.title || stateCopy[2];
-    elements.humanDirection.textContent = truncate(pending.humanDirection || state.mission?.summary || "Keep the human direction.", 150);
-    elements.agentDirection.textContent = truncate(pending.agentDirection || state.trajectory?.summary || "A different direction is forming.", 150);
-    elements.decisionReason.textContent = truncate(pending.reasons?.[0] || pending.why || "This choice may materially change the result.", 205);
+  const status = companionStatus(state, system, config, connected);
+  const attention = ["fork", "drift"].includes(status.ring);
+  const modeled = config?.mode === "model" && config?.hasApiKey;
+  const taskName = state.session.title || state.mission.summary;
+  $("directionRing").dataset.state = status.ring;
+  $("companion").dataset.state = status.ring;
+  $("statusButton").title = `${taskName || system.project.name} · ${status.title}`;
+  window.webkit?.messageHandlers?.status?.postMessage({ title: status.compact, attention, observing });
+  text("contextLabel", hasTask ? status.compact : system.project.needsSelection ? "连接 Codex" : system.project.name + " · Codex");
+  $("setupView").hidden = observing || hasTask;
+  $("taskView").hidden = !observing && !hasTask;
+  text("setupProject", system.project.needsSelection ? "选择项目" : system.project.name);
+  text("setupModelSummary", modeled ? config.model : "连接模型");
+  text("startObserver", !system.observer.available ? "请先在 Codex 中开始一个任务" : system.project.needsSelection ? "选择工作项目" : modeled ? "开始观察此项目" : "连接模型并开始");
+  text("taskHost", system.project.name + " · " + hostName(state.session.host));
+  text("sessionsButton", system.selection?.pending ? "观察任务 · " + system.selection.pending + " 条提醒" : "观察任务");
+  text("statusDetail", status.detail);
+  text("taskStatus", status.title);
+  $("taskStatus").hidden = attention || Boolean(status.receipt);
+  $("statusDetail").hidden = attention || Boolean(status.receipt);
+  $("connectModel").hidden = !observing || modeled || attention;
+  $("retryCheck").hidden = !observing || state.muted || !modeled || !independent || status.ring !== "unknown" || !state.observation.evidence.some((e) => e.role === "assistant");
+  $("resumeTask").hidden = !observing || !state.muted;
+  text("quickPause", observing ? "暂停观察" : "继续观察");
+  $("directionCard").hidden = !attention;
+  if (attention) {
+    text("humanDirection", pending.humanDirection);
+    text("agentDirection", pending.agentDirection);
+    text("difference", pending.reasons?.[0] || pending.why);
+    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; }
   }
-
-  const mission = state.mission?.summary || "No active mission";
-  const trajectory = state.trajectory?.summary || "Waiting quietly.";
-  const score = state.mission?.raw ? Math.round(Number(state.alignment?.score ?? 1) * 100) : null;
-  elements.contextTitle.textContent = truncate(mission, 72);
-  elements.missionText.textContent = mission;
-  elements.trajectoryText.textContent = trajectory;
-  elements.alignmentText.textContent = score === null ? "alignment —" : `alignment ${score}%`;
-  elements.muteButton.textContent = state.muted ? "listen again" : "quiet for this task";
-
-  const dotColors = {
-    dormant: "#77717f", listening: "#b585ff", aligned: "#69b5ff",
-    fork: "#b585ff", drift: "#ffad7d", resolved: "#78efd2"
-  };
-  elements.contextDot.style.background = dotColors[status] || dotColors.dormant;
-  elements.contextDot.style.color = dotColors[status] || dotColors.dormant;
+  const receipt = status.receipt;
+  if (receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) expanded = false;
+  previousReceipt = receipt;
+  text("statusTitle", hasTask ? taskName : "Hoop");
+  $("statusButton").setAttribute("aria-expanded", String(expanded));
+  $("mainView").hidden = Boolean(activePanel) || !expanded;
+  text("lastSeen", relativeTime(state.observation.lastEventAt || (hasTask && state.updatedAt)));
+  $("receipt").hidden = !receipt || attention;
+  $("copyAgain").hidden = !receipt?.guidance || receipt.delivery === "received";
+  $("receiptGuidance").hidden = !receipt?.guidance;
+  text("confirmedGuidance", receipt?.guidance);
+  if (receipt) {
+    const copy = receipt.delivery === "received" ? ["原任务已读取纠正内容", "送达的是你确认的完整文字，是否落实仍需查看后续回复。"]
+      : receipt.delivery === "manual" ? ["纠正内容已保存", "粘贴到原 Codex 任务后才会生效。"]
+      : receipt.delivery === "not-required" ? ["已忽略这条提醒", "不代表接受助手的新方案。"]
+      : ["纠正内容已保存，等待原任务读取", "助手下次读取 Hoop 决定时会收到。尚未确认送达。"];
+    text("receiptTitle", copy[0]); text("receiptDetail", copy[1]);
+  }
+  document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !connected; });
+  sizeNative();
 }
-
-async function decide(action) {
+function renderSystem() {
+  text("projectSummary", system.project.needsSelection ? "选择项目" : system.project.name);
+  $("observerToggle").checked = system.observer.enabled;
+  text("observerSummary", system.observer.error || (system.observer.enabled ? "当前项目 · 已发现 " + system.observer.sessions + " 项任务" : "已暂停"));
+  $("startObserver").disabled = !system.observer.available;
+  if (!system.observer.available) text("startObserver", "未找到本机 Codex 任务目录");
+  text("analyzerSummary", config?.mode === "model" ? config.model + (config.hasApiKey ? "" : " · 缺少密钥") : "尚未连接");
+  text("usageSummary", system.usage?.available === false ? "用量统计不可用" : `今日检查 ${system.usage?.requests || 0} 次`);
+  renderUsage();
+  render();
+}
+async function loadSystem() {
+  if (changingProject) return;
+  const next = await api("/api/system");
+  if (changingProject) return;
+  if (system && next.project.path !== system.project.path) {
+    [state, config] = await Promise.all([api("/api/state"), api("/api/analyzer")]);
+    panel(); expanded = !next.observer.enabled; lastAttention = "";
+  }
+  system = next; renderSystem();
+  if (activePanel === "sessionsPanel") await loadSessions();
+}
+async function openModel(start = false) {
+  if (system.project.needsSelection) { await openProject(); return; }
   try {
-    const payload = await api("/api/decision", { method: "POST", body: { action } });
-    render(payload.state);
-    const messages = {
-      stay: "Your direction is back in the loop.",
-      compare: "The agent can compare both paths now.",
-      ignore: "Letting this direction continue."
+    config = await api("/api/analyzer");
+    modelStartsObserver = start;
+    const preset = !config.model || config.endpoint === "https://api.deepseek.com" && config.model === "deepseek-v4-flash";
+    $("modelProvider").value = preset ? "deepseek" : "custom";
+    $("customModel").hidden = preset;
+    $("keyHelp").hidden = !preset;
+    $("analyzerEndpoint").value = preset ? "https://api.deepseek.com" : config.endpoint;
+    $("analyzerModel").value = preset ? "deepseek-v4-flash" : config.model;
+    $("analyzerKey").value = "";
+    $("analyzerKey").placeholder = config.hasApiKey ? "已保存；留空表示不修改" : "填写此接口的密钥";
+    text("keyStorage", config.keyStorage === "keychain" ? "密钥保存在这台 Mac 的钥匙串中。" : "本系统通过 HOOP_ANALYZER_API_KEY 环境变量提供密钥。");
+    text("analyzerStatus", "");
+    text("saveModel", start ? "连接并开始观察" : "连接并保存");
+    text("modelScope", `${system.project.name} · 使用自己的密钥，按实际用量付费。${start ? "开始后会发送本项目的有限任务摘录。" : "只在已开启观察的项目中检查。"}`);
+    panel("analyzerPanel");
+  } catch (e) { toast(e.message); }
+}
+async function openProject() {
+  $("projectPath").value = system.project.path; text("projectError", "");
+  $("nativePicker").hidden = !window.webkit?.messageHandlers?.projectPicker;
+  panel("projectPanel");
+  $("recentProjects").textContent = "正在查找最近的 Codex 项目…";
+  try {
+    const projects = await api("/api/projects");
+    $("recentProjects").replaceChildren();
+    for (const project of projects) {
+      const button = document.createElement("button"); button.className = "project-choice";
+      const title = document.createElement("strong"); title.textContent = project.name;
+      const detail = document.createElement("small"); detail.textContent = project.path;
+      button.append(title, detail); button.onclick = () => void chooseProject(project.path);
+      $("recentProjects").append(button);
+    }
+    if (!projects.length) { $("recentProjects").textContent = "还没有找到项目。选择你准备交给 Codex 的文件夹。"; $("projectPathDetails").open = !window.webkit?.messageHandlers?.projectPicker; }
+    sizeNative();
+  } catch (e) { text("recentProjects", e.message); }
+}
+async function toggleObserver(enabled) {
+  try { system.observer = await api("/api/observer", { enabled }); expanded = enabled && !state.mission.raw; renderSystem(); panel(); }
+  catch (e) { $("observerToggle").checked = system.observer.enabled; toast(e.message); }
+}
+function prepareDecision(action) {
+  if (busy || !state.pendingDecision) return;
+  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
+}
+async function copyGuidance(value) {
+  try {
+    if (window.webkit?.messageHandlers?.clipboard) await window.webkit.messageHandlers.clipboard.postMessage(value);
+    else await navigator.clipboard.writeText(value);
+    toast("已复制，粘贴到原任务后生效。");
+  }
+  catch { toast("未能访问剪贴板。请展开“查看纠正内容”，选中文字复制。"); }
+}
+async function submitDecision(target) {
+  if (busy) return;
+  busy = true; render();
+  try {
+    const payload = await api("/api/decision", { action: target.action, session_id: target.session, decision_id: target.decision });
+    state = payload.state;
+    if (target.manual) await copyGuidance(payload.result.guidance);
+    expanded = target.action !== "ignore" && state.lastDecision?.delivery !== "received"; panel(); render();
+  } catch (e) { toast(e.message); }
+  finally { busy = false; render(); }
+}
+function modelInput() { return { mode: "model", endpoint: $("analyzerEndpoint").value.trim(), model: $("analyzerModel").value.trim(), apiKey: $("analyzerKey").value.trim() }; }
+async function saveModel() {
+  if (!$("analyzerForm").reportValidity() || busy) return;
+  busy = true;
+  const controls = [...$("analyzerPanel").querySelectorAll("button, input, select"), $("settingsButton"), $("statusButton")];
+  controls.forEach((control) => { control.disabled = true; });
+  text("analyzerStatus", "正在验证连接…");
+  try {
+    const input = modelInput();
+    await api("/api/analyzer/test", input);
+    config = await api("/api/analyzer", input); $("analyzerKey").value = "";
+    if (modelStartsObserver) await toggleObserver(true);
+    else backPanel();
+    await loadSystem(); renderSystem(); toast(modelStartsObserver ? "已开始观察，回到 Codex 照常工作。" : "模型已连接。");
+  } catch (e) { text("analyzerStatus", e.message); }
+  finally { busy = false; controls.forEach((control) => { control.disabled = false; }); }
+}
+$("statusButton").onclick = () => { expanded = !expanded; panel(); render(); };
+$("collapseButton").onclick = () => { expanded = false; panel(); render(); };
+$("settingsButton").onclick = () => { if (system) { panel("settingsPanel"); void loadSystem().catch((e) => toast(e.message)); } };
+document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = backPanel; });
+$("chooseProject").onclick = $("projectEntry").onclick = openProject;
+async function chooseProject(path) {
+  if (changingProject) return;
+  if (path === system.project.path && !system.project.needsSelection) { backPanel(); return; }
+  changingProject = true;
+  $("projectPanel").querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  try {
+    await api("/api/project", { path });
+    [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
+    lastAttention = ""; expanded = true; panel(); renderSystem();
+    window.webkit?.messageHandlers?.projectSelected?.postMessage(system.project.path);
+  } catch (e) { text("projectError", e.message); }
+  finally { changingProject = false; $("projectPanel").querySelectorAll("button").forEach((b) => { b.disabled = false; }); }
+}
+$("projectForm").onsubmit = (event) => { event.preventDefault(); void chooseProject($("projectPath").value.trim()); };
+window.hoopChooseProject = (path) => void chooseProject(path);
+$("nativePicker").onclick = () => window.webkit.messageHandlers.projectPicker.postMessage({});
+$("quitNative").hidden = !window.webkit?.messageHandlers?.quit;
+$("quitNative").onclick = () => window.webkit.messageHandlers.quit.postMessage({});
+$("startObserver").onclick = () => system.project.needsSelection ? void openProject() : config?.mode === "model" && config.hasApiKey ? void toggleObserver(true) : void openModel(true);
+$("observerToggle").onchange = (event) => void toggleObserver(event.target.checked);
+$("analyzerEntry").onclick = $("connectModel").onclick = () => void openModel();
+$("setupModel").onclick = () => void openModel();
+$("modelProvider").onchange = () => {
+  const preset = $("modelProvider").value === "deepseek";
+  $("customModel").hidden = preset; $("keyHelp").hidden = !preset;
+  $("analyzerEndpoint").value = preset ? "https://api.deepseek.com" : "";
+  $("analyzerModel").value = preset ? "deepseek-v4-flash" : "";
+  $("analyzerKey").value = ""; text("analyzerStatus", ""); sizeNative();
+};
+$("analyzerForm").onsubmit = (event) => { event.preventDefault(); void saveModel(); };
+$("quickPause").onclick = () => void toggleObserver(!system.observer.enabled);
+$("resumeTask").onclick = async () => { try { state = await api("/api/mute", { session_id: state.session.id, muted: false }); render(); toast("已继续观察此任务。"); } catch (e) { toast(e.message); } };
+$("retryCheck").onclick = async () => {
+  $("retryCheck").disabled = true;
+  try { const result = await api("/api/retry", { session_id: state.session.id }); state = result.state; render(); }
+  catch (e) { toast(e.message); }
+  finally { $("retryCheck").disabled = false; }
+};
+function renderUsage() {
+  const usage = system.usage || {};
+  if (usage.available === false) { text("usageDetails", usage.error); return; }
+  text("usageDetails", `${usage.completed || 0} 次完成 · ${usage.failed || 0} 次未完成。已报告用量：输入 ${(usage.inputTokens || 0).toLocaleString()} / 输出 ${(usage.outputTokens || 0).toLocaleString()} 词元${usage.unreported ? `；${usage.unreported} 次未返回用量` : ""}。`);
+}
+document.querySelectorAll("[data-decision]").forEach((b) => { b.onclick = () => prepareDecision(b.dataset.decision); });
+$("copyAgain").onclick = () => void copyGuidance(state.lastDecision.guidance);
+function renderSessions() {
+  text("sessionsScope", system.project.name + (system.observer.enabled ? " · 新任务自动加入；关闭某项后停止读取和检查。" : " · 项目观察已暂停；开启后按下方开关继续。"));
+  text("followState", system.selection?.automatic ? "已开启" : "开启");
+  const query = $("sessionSearch").value.trim().toLocaleLowerCase();
+  const items = sessions.filter((s) => s.title.toLocaleLowerCase().includes(query));
+  const list = $("sessionList");
+  const signature = JSON.stringify([items, system.observer.enabled, [...changingSessions], query, Math.floor(Date.now() / 60000)]);
+  if (list.dataset.signature === signature) return;
+  list.dataset.signature = signature; list.replaceChildren();
+  if (!items.length) { const p = document.createElement("p"); p.className = "field-note"; p.textContent = query ? "没有匹配的任务。" : "在这个项目中开始 Codex 任务后，会自动出现在这里。"; list.append(p); }
+  for (const item of items) {
+    const row = document.createElement("div"); row.className = "session-item";
+    const button = document.createElement("button"); button.className = "session-open";
+    const title = document.createElement("strong"); title.textContent = item.title;
+    const small = document.createElement("small");
+    const activity = !item.observing || !system.observer.enabled ? "已暂停" : item.pending ? "有一条提醒" : item.activity === "running" ? "正在工作" : item.activity === "idle" ? "等待新消息" : "最近无更新";
+    small.textContent = [item.selected ? "当前查看" : "", activity, relativeTime(item.updatedAt)].filter(Boolean).join(" · ");
+    button.append(title, small); button.setAttribute("aria-pressed", String(item.selected));
+    button.onclick = () => void selectSession(item.id);
+    const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-label", "观察“" + item.title + "”"); toggle.checked = item.observing; toggle.disabled = changingSessions.has(item.id);
+    toggle.onchange = async () => {
+      changingSessions.add(item.id); toggle.disabled = true;
+      try {
+        await api("/api/mute", { muted: !toggle.checked, session_id: item.id });
+        state = await api("/api/state"); render();
+      } catch (e) { delete list.dataset.signature; toast(e.message); }
+      finally { changingSessions.delete(item.id); await loadSessions().catch((e) => toast(e.message)); }
     };
-    showToast(messages[action] || "Decision recorded.");
-
-    if (action === "stay") {
-      await sleep(900);
-      const aligned = structuredClone(payload.state);
-      aligned.status = "aligned";
-      aligned.alignment.score = 0.97;
-      render(aligned, { hideDecision: true });
-    }
-  } catch (error) {
-    showToast(error.message);
+    row.append(button, toggle); list.append(row);
   }
+  sizeNative();
 }
-
-async function runSample() {
-  if (sampleRunning) return;
-  sampleRunning = true;
-  elements.sampleButton.disabled = true;
-  elements.sampleButton.querySelector("span").textContent = "Running the sample…";
-
+async function loadSessions() {
+  const project = system.project.path;
+  const result = await api("/api/sessions");
+  if (project !== system.project.path) return;
+  sessions = result; renderSessions();
+}
+async function selectSession(id) {
   try {
-    let state = await api("/api/reset", { method: "POST" });
-    const listening = structuredClone(state);
-    listening.status = "listening";
-    listening.mission.summary = "Understanding the task…";
-    render(listening, { hideDecision: true });
-    await sleep(650);
-
-    state = await api("/api/intent", {
-      method: "POST",
-      body: {
-        prompt: "Add an Excerpt Notebook. Keep it peer-level with the other notes. Do not create separate navigation or ordering.",
-        newTask: true
-      }
-    });
-    render(state, { hideDecision: true });
-    await sleep(850);
-
-    const aligned = await api("/api/check", {
-      method: "POST",
-      body: {
-        direction: "Inspect and reuse the existing peer-level note model.",
-        why: "Understand the existing structure before changing it.",
-        impact: "medium",
-        reversibility: "easy"
-      }
-    });
-    render(aligned.state, { hideDecision: true });
-    await sleep(850);
-
-    const fork = await api("/api/check", {
-      method: "POST",
-      body: {
-        direction: "Create a specialized excerpt subsystem with separate navigation and ordering.",
-        why: "This changes the product structure and future implementation.",
-        impact: "high",
-        reversibility: "hard",
-        alternatives: ["Reuse the existing note model", "Create a specialized subsystem"]
-      }
-    });
-    render(fork.state);
-    showToast("A meaningful fork appeared.");
-  } catch (error) {
-    showToast(error.message);
-  } finally {
-    sampleRunning = false;
-    elements.sampleButton.disabled = false;
-    elements.sampleButton.querySelector("span").textContent = "Try the sample fork";
-  }
+    state = await api("/api/session", { session_id: id });
+    system = await api("/api/system"); expanded = true; panel(); render();
+  } catch (e) { toast(e.message); }
 }
-
-function connectEvents() {
-  const source = new EventSource("/events");
-  source.onopen = () => {
-    elements.connection.innerHTML = "<i></i>local";
-  };
-  source.onmessage = (event) => {
-    try { render(JSON.parse(event.data)); } catch { /* malformed state is ignored */ }
-  };
-  source.onerror = () => {
-    elements.connection.innerHTML = '<i style="background:#ffad7d"></i>reconnecting';
-  };
-}
-
-elements.contextToggle.addEventListener("click", () => {
-  const expanded = elements.contextToggle.getAttribute("aria-expanded") === "true";
-  elements.contextToggle.setAttribute("aria-expanded", String(!expanded));
-  elements.contextBody.hidden = expanded;
-});
-
-elements.sampleButton.addEventListener("click", runSample);
-elements.openFull.addEventListener("click", () => window.open("/", "_blank", "noopener"));
-elements.cardClose.addEventListener("click", () => decide("ignore"));
-elements.muteButton.addEventListener("click", async () => {
-  try {
-    const state = await api("/api/mute", { method: "POST", body: { muted: !currentState?.muted } });
-    render(state);
-    showToast(state.muted ? "Hoop is quiet for this task." : "Hoop is listening again.");
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-$$('[data-decision]').forEach((button) => button.addEventListener("click", () => decide(button.dataset.decision)));
-
+$("sessionsButton").onclick = $("tasksEntry").onclick = async () => {
+  $("sessionSearch").value = "";
+  try { await loadSessions(); panel("sessionsPanel"); } catch (e) { toast(e.message); }
+};
+$("sessionSearch").oninput = renderSessions;
+$("followTasks").onclick = () => void selectSession("");
 document.addEventListener("keydown", (event) => {
-  if (elements.card.hidden) return;
-  if (event.key === "1") decide("stay");
-  if (event.key === "2") decide("compare");
-  if (event.key === "3" || event.key === "Escape") decide("ignore");
+  if (busy && activePanel === "analyzerPanel" && event.key === "Escape") { event.preventDefault(); return; }
+  if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); }
 });
-
-try {
-  render(await api("/api/state"));
-  connectEvents();
-} catch (error) {
-  elements.connection.innerHTML = '<i style="background:#ffad7d"></i>offline';
-  showToast(error.message);
+document.addEventListener("toggle", sizeNative, true);
+window.addEventListener("resize", sizeNative);
+async function boot() {
+  if (location.protocol === "file:") { text("statusTitle", "请通过启动命令打开 Hoop"); text("contextLabel", "在项目文件夹运行 npm start"); return; }
+  try {
+    [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
+    connected = true; expanded = !system.observer.enabled && !state.mission.raw; renderSystem();
+    const source = new EventSource("/events");
+    source.onmessage = (event) => { try { const next = JSON.parse(event.data); if (changingProject || next.project.root !== system.project.path) return; state = next; connected = true; render(); } catch {} };
+    source.onerror = () => { connected = false; render(); };
+    setInterval(() => void loadSystem().catch(() => { connected = false; render(); }), 3000);
+  } catch (e) { text("statusTitle", "Hoop 服务未连接"); text("contextLabel", "点击重试连接"); $("statusButton").onclick = () => { $("statusButton").onclick = () => { expanded = !expanded; panel(); render(); }; void boot(); }; }
 }
+window.hoopNativeAction = (action) => {
+  if (busy || !system) return;
+  if (action === "settings") $("settingsButton").click();
+  if (action === "pause") void toggleObserver(!system.observer.enabled);
+  if (action === "show") { expanded = true; panel(); render(); }
+};
+boot();

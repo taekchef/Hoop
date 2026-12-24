@@ -126,5 +126,6 @@ test("MCP fork appears in Mini Hoop and the visual decision returns to the waiti
   const decision = JSON.parse(waited.result.content[0].text);
   assert.equal(decision.ok, true);
   assert.equal(decision.action, "stay");
-  assert.match(decision.guidance, /Stay with the human direction/);
+  assert.match(decision.guidance, /Follow my original request/);
+  assert.match(decision.guidance, /Do not proceed with this approach/);
 });

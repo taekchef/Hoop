@@ -1,113 +1,52 @@
-# Hoop architecture
-
-## Goal
-
-Hoop adds a small outer loop around an existing coding agent without taking over its inner execution loop.
+# Hoop 当前架构
 
 ```text
-Agent inner loop
-model → tool → result → model
-
-Hoop outer loop
-human direction → observe proposed path → remain silent or surface one fork → retain a decision
+Codex 本地任务记录
+  → 独立适配器：只提取所选项目的公开消息和回合状态
+  → 有界任务证据 + 增量读取位置
+  → 可选观察模型
+  → 核对引用、影响与置信度
+  → 静默 / 无法判断 / 一条方向提醒
+  → 用户确认的完整文字
+  → 手动粘贴，或同任务 MCP 工具读取并回执
 ```
 
-## Components
+另有既存的合作式路径：生命周期钩子捕获用户要求，助手通过 Hoop 工具主动提交重要方案。这不是独立观察，不得混称。
 
-### Host integration
+## 职责
 
-A host integration has two independent channels:
+- `src/integrations/codex-observer.mjs`：Codex 记录格式、项目路由、增量读取、公开消息过滤与观察生命周期。排除其他项目与内部子任务；不持久化原始记录。
+- `src/core/mission.mjs`：用户要求。外部观察的任务名称直接摘录原话，不以关键词规则伪装语义摘要。
+- `src/core/analyzer.mjs`：兼容接口请求、密钥、结构化结果。高影响提醒必须能在实际传入的人类和助手证据中核对引用。
+- `src/core/usage.mjs`：当前项目的真实请求与服务商返回的用量。没有每日次数上限；统计不可用时单独报错，不阻断检查。
+- `src/core/direction.mjs`：未决问题、忽略、明确保留规则及可见纠正文本。
+- `src/core/service.mjs`：共享操作与过期结果检查。
+- `src/core/storage.mjs`：按任务保存原子文件，权限为 0600。
+- `src/server.mjs`：仅本机 HTTP、状态流、项目与任务选择。手动选中的任务不会被其他任务的更新替换。
+- `public/`：无构建步骤的界面。日常收起；提醒直接展开两边原话，选择后保存并复制纠正内容。
+- `macos/HoopCompanion.m`：系统材质、菜单栏、窗口位置、剪贴板、项目选择和服务生命周期。启动不抢键盘焦点，运行环境包含在应用中。
 
-- **lifecycle hook** — captures user prompts and completion events;
-- **MCP server** — lets the host model explicitly check a consequential direction.
+## 观察与存储边界
 
-Hooks are intentionally thin. They translate payloads, call the shared core, and return host-compatible context. They must not contain direction logic.
+首次查找最近 7 天的任务分区，并容纳宿主与服务的时区差异。目录事件捕获恢复活动的更早任务；已发现的文件路径和读取位置保留到下次启动。任务头按完整记录读取。读取位置以完整换行记录为边界，UTF-8 字符跨块时不会被截坏。
 
-### Mission state
+默认保存首条及最近少量用户消息、最多 6 条公开回复、读取位置和决定。工具参数、工具结果、源码、内部推理不进入证据包。来源文件本身已有持久记录，无需再复制一份完整收件箱。
 
-The mission has three categories that must remain separate:
+模型在有新公开回复的检查点工作；不会因打开应用而批量分析旧任务。过程回复等待 4 秒并按每分钟最多一次合并，完成回复及时检查；这不是每日次数配额。失败后不自动重试。每次发送最多 3 条用户消息和 2 条助手回复，总摘录不超过 5700 字符，输出最多 700 个 token。新要求或人类决定会使旧检查过期。暂停和退出取消请求；失败保持 unknown，宿主继续工作。
 
-1. **Human direction** — authoritative text and explicit constraints.
-2. **Agent trajectory** — the path currently being proposed.
-3. **Hoop assessment** — a fallible alignment score, reasons, and advisory state.
+## 送达
 
-This separation prevents the agent's interpretation from silently becoming the user's goal.
+用户先核对原话，点击保持原方向或比较即可保存并复制。保存后的完整文字可展开查看。内部工具接口仍允许调用方提供明确纠正文字。保存后记录：
 
-### Direction engine
+- `manual`：Codex 本地观察路径，待用户粘贴；
+- `pending`：等待同任务的 MCP 工具读取；
+- `received`：工具已读取；
+- `not-required`：忽略提醒，不发送新方向。
 
-v0.1 is deterministic. It detects a small set of explicit conflicts:
+不把“已读取”解释成“已经执行”。比较请求处理后关闭当前提醒；不会留下无法继续操作的卡片。
 
-- peer-level model versus separate subsystem;
-- reuse/preserve versus rewrite/replace;
-- lightweight/quiet versus dashboard/approval workflow;
-- advisory versus blocking;
-- integration with an existing agent versus replacing it.
+## 当前限制
 
-A check returns:
+Codex 适配器观察公开回复，不观察所有工具执行与实际文件改动。当前桌面安装没有可用的公开旁路实时控制连接，因此没有实现实时送回。任务记录格式属于宿主实现细节，需要随版本做兼容验收。
 
-```json
-{
-  "status": "aligned | fork | drift",
-  "score": 0.53,
-  "reasons": ["..."],
-  "advisory": true
-}
-```
-
-A future semantic analyzer belongs behind the same interface.
-
-### Persistence
-
-State is stored in `<project>/.hoop/state.json` using atomic write-and-rename. The state file is intended to be ignored by Git.
-
-The retained memory stores distilled, explicit rules only. It does not store a complete transcript.
-
-### Visual companion and cross-process bridge
-
-The companion is a local HTTP server bound to `127.0.0.1`. It serves static HTML/CSS/JS and streams state through Server-Sent Events.
-
-The coding-agent MCP process and the visual server are separate processes, so the bridge does not rely only on an in-memory event emitter. The server watches `<project>/.hoop/state.json` and broadcasts atomic state-file changes. While it is running, it also writes a short-lived `<project>/.hoop/companion.json` heartbeat so MCP can detect whether a human-facing surface is actually available.
-
-For a meaningful fork:
-
-```text
-hoop_check_direction
-  → writes pendingDecision + returns decision_id
-  → Mini Hoop receives the state through SSE
-  → human clicks stay / compare / ignore
-  → HTTP decision writes lastDecision
-  → hoop_await_decision observes that decision_id
-  → guidance returns to the same MCP session
-```
-
-If the companion is absent or the wait times out, the host falls back to asking the same concise choice inline. The UI can disappear without affecting the core; hooks and MCP continue to use the state file.
-
-## Failure behavior
-
-- Hook parse error → write `{}` and log to stderr.
-- MCP tool error → JSON-RPC error or `isError` tool result.
-- UI unavailable → MCP reports no companion and the host asks inline; no effect on ordinary agent work.
-- Analyzer timeout in a future version → `unknown`, never block.
-- Corrupt state → create a fresh default state and report to stderr.
-
-## Portability contract
-
-A new host adapter should only need to implement:
-
-```text
-UserPromptSubmit → setIntent + missionContext
-Stop             → finish
-MCP stdio        → point at bin/hoop.mjs mcp
-Visual bridge    → optionally await a decision_id from the local companion
-```
-
-Deeper integrations may add native cards, but the shared core and tool schema remain unchanged.
-
-## Visual surfaces
-
-Hoop deliberately ships two surfaces over the same local state:
-
-- `overlay.html` is the product surface. It is a small, quiet two-arc companion intended to stay beside an existing coding agent.
-- `index.html` is the explanatory playground. It is useful for demos, tuning fixtures, and understanding the protocol, but it is not the normal daily workflow.
-
-Both subscribe to the same Server-Sent Events stream and never own the coding-agent session. External MCP and hook updates are bridged into that stream by the state-file watcher.
+语义准确率需要配置真实模型后用回放和实际任务评估。测试接口只验证产品管线，不代表模型判断质量。

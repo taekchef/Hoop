@@ -15,6 +15,10 @@ export function cleanText(value, max = 1200) {
     .slice(0, max);
 }
 
+export function redactSecrets(value) {
+  return String(value ?? "").replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "[密钥已隐藏]");
+}
+
 export function unique(items) {
   return [...new Set(items.filter(Boolean))];
 }

@@ -270,6 +270,7 @@ export function doctor(projectDir = process.cwd()) {
     generic: {
       mcp: fs.existsSync(path.join(root, ".hoop", "mcp.json"))
     },
-    state: fs.existsSync(path.join(root, ".hoop", "state.json"))
+    state: fs.existsSync(path.join(root, ".hoop", "sessions"))
+      && fs.readdirSync(path.join(root, ".hoop", "sessions")).some((name) => name.endsWith(".json"))
   };
 }

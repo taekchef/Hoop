@@ -10,7 +10,7 @@ import { runHook } from "../src/hooks.mjs";
 import { runMcpServer } from "../src/mcp.mjs";
 import { startServer } from "../src/server.mjs";
 
-const VERSION = "0.1.0";
+const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const args = process.argv.slice(2);
 const command = args[0] || "help";
 const rest = args.slice(1);
@@ -40,7 +40,7 @@ function openBrowser(url, options = {}) {
     ];
     const browser = browsers.find(([, appPath]) => fs.existsSync(appPath));
     if (browser) {
-      launchDetached("open", ["-na", browser[0], "--args", `--app=${url}`, "--window-size=448,760"]);
+      launchDetached("open", ["-na", browser[0], "--args", `--app=${url}`, "--window-size=392,480"]);
       return;
     }
   }
@@ -59,7 +59,6 @@ Hoop ${VERSION} — a lightweight direction layer for coding agents
 
 Usage:
   hoop overlay                      Start the lightweight Mini Hoop companion
-  hoop demo                         Start the full visual playground
   hoop serve [--port 4317]          Start the local server without opening a window
   hoop intent "<your direction>"     Capture a task direction
   hoop check --direction "<path>"    Check an agent direction
@@ -77,9 +76,6 @@ Usage:
 First try:
   npm run overlay
 
-Explore the full playground:
-  npm run demo
-
 Then integrate into a project:
   node /path/to/hoop/bin/hoop.mjs install all --project /path/to/project
 `);
@@ -88,16 +84,18 @@ Then integrate into a project:
 async function runWeb(mode) {
   const port = Number(parseFlag(rest, "--port", process.env.HOOP_PORT || 4317));
   const host = String(parseFlag(rest, "--host", "127.0.0.1"));
-  const started = await startServer({ port, host, projectDir: projectDir(), surface: mode });
-  const pathName = mode === "overlay" ? "/overlay.html" : "/";
-  const url = `${started.url}${pathName}`;
-  const label = mode === "overlay" ? "Mini Hoop" : mode === "demo" ? "playground" : "companion";
+  const started = await startServer({ port, host, projectDir: projectDir(), surface: mode, needsSelection: hasFlag(rest, "--setup") });
+  const url = started.url;
+  const label = mode === "overlay" ? "Mini Hoop" : "companion";
   print(`\n  ◌ ${label} is running\n`);
   print(`  ${url}`);
   print(`  project: ${started.projectDir}`);
   print("  Press Ctrl+C to stop.\n");
-  if (["demo", "overlay"].includes(mode)) openBrowser(url, { appMode: mode === "overlay" });
-  const shutdown = () => started.server.close(() => process.exit(0));
+  if (mode === "overlay") openBrowser(url, { appMode: true });
+  const shutdown = () => {
+    started.server.close(() => process.exit(0));
+    started.server.closeAllConnections();
+  };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }
@@ -107,7 +105,7 @@ try {
     help();
   } else if (["version", "--version", "-v"].includes(command)) {
     print(VERSION);
-  } else if (["overlay", "demo", "serve"].includes(command)) {
+  } else if (["overlay", "serve"].includes(command)) {
     await runWeb(command);
   } else if (command === "intent") {
     const prompt = rest.filter((part) => !part.startsWith("--") && part !== parseFlag(rest, "--project")).join(" ");
@@ -117,7 +115,7 @@ try {
   } else if (command === "check") {
     const direction = parseFlag(rest, "--direction", rest.find((part) => !part.startsWith("--")) || "");
     if (!direction) throw new Error("Use `--direction \"the path being considered\"`.");
-    const payload = checkDirection(projectDir(), {
+    const payload = await checkDirection(projectDir(), {
       direction,
       why: parseFlag(rest, "--why", ""),
       impact: parseFlag(rest, "--impact", "medium"),
@@ -138,7 +136,7 @@ try {
       muted: state.muted,
       human_direction: state.mission.summary || "—",
       agent_trajectory: state.trajectory.summary || "—",
-      alignment: `${Math.round(state.alignment.score * 100)}%`,
+      checked: state.alignment.score !== null,
       unresolved: state.pendingDecision?.title || "none",
       retained_rules: state.memory.rules.map((rule) => rule.text)
     });

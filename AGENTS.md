@@ -60,6 +60,8 @@ All tests must pass before handoff.
 - `src/integrations/install.mjs`: reversible file mutation. Preserve existing settings.
 - `src/server.mjs`: local UI API, state-file watcher, and SSE bridge.
 - `public/`: visual client. It must remain usable without a framework build.
+- `macos/HoopCompanion.m`: native macOS Liquid Glass host. It owns window behavior only; product state stays in the shared server.
+- `script/build_and_run.sh`: the single build-and-run entrypoint for the native companion.
 
 ## Next best tasks
 

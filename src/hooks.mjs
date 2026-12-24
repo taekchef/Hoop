@@ -23,14 +23,14 @@ export async function runHook(options = {}) {
     // Installer-generated hooks always pass the intended project root. Prefer
     // it over a host-reported cwd, which may point at a nested working folder.
     const projectDir = resolveProjectDir(options.projectDir || payload.cwd);
+    const sessionId = payload.session_id || payload.sessionId || `${host}-${process.ppid}`;
 
     if (eventName === "UserPromptSubmit") {
       const prompt = payload.prompt || payload.user_prompt || "";
       if (prompt) {
-        const current = getState(projectDir);
-        const sessionId = payload.session_id || payload.sessionId || "";
+        const current = getState(projectDir, sessionId);
         const sessionChanged = Boolean(sessionId && current.session?.id !== sessionId);
-        const newTask = !current.mission.raw || ["dormant", "resolved"].includes(current.status) || sessionChanged;
+        const newTask = !current.mission.raw || sessionChanged;
         setIntent(projectDir, prompt, {
           newTask,
           source: `${host}-hook`,
@@ -38,13 +38,13 @@ export async function runHook(options = {}) {
           host
         });
       }
-      const state = getState(projectDir);
+      const state = getState(projectDir, sessionId);
       process.stdout.write(JSON.stringify(hookOutput(host, eventName, missionContext(state))));
       return;
     }
 
     if (eventName === "Stop") {
-      finish(projectDir, payload.last_assistant_message || payload.response || "");
+      finish(projectDir, payload.last_assistant_message || payload.response || "", sessionId);
       // v0.1 is deliberately non-blocking. We record the completion glance but
       // never return a blocking decision to the host.
       process.stdout.write("{}");

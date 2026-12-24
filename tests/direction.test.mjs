@@ -15,15 +15,27 @@ function excerptState() {
   return state;
 }
 
+const forkAnalysis = {
+  source: "model",
+  status: "fork",
+  score: 0.35,
+  confidence: 0.92,
+  humanSummary: "Keep excerpts peer-level.",
+  agentSummary: "Create a separate excerpt subsystem.",
+  reason: "The proposed information architecture conflicts with the explicit product model."
+};
+
+const alignedAnalysis = { source: "model", status: "aligned", score: 0.94, confidence: 0.9, reason: "The proposal preserves the stated direction." };
+
 test("detects the known Excerpt Notebook structural fork", () => {
   const { state, result } = assessDirection(excerptState(), {
     direction: "Create a specialized excerpt subsystem with its own navigation and ordering controls.",
     impact: "high",
     reversibility: "hard"
-  });
+  }, forkAnalysis);
   assert.equal(result.status, "fork");
   assert.ok(result.reasons.length >= 1);
-  assert.equal(state.pendingDecision.agentDirection.includes("specialized"), true);
+  assert.equal(state.pendingDecision.agentDirection.includes("separate"), true);
 });
 
 test("stays silent for a direction that preserves the intent", () => {
@@ -31,20 +43,23 @@ test("stays silent for a direction that preserves the intent", () => {
     direction: "Reuse the existing Note entity and expose excerpts as a peer notebook.",
     impact: "medium",
     reversibility: "easy"
-  });
+  }, alignedAnalysis);
   assert.equal(result.status, "aligned");
   assert.equal(state.pendingDecision, null);
 });
 
-test("stay records a reusable project rule", () => {
+test("stay keeps the human instruction and only retains a rule when requested", () => {
   const assessed = assessDirection(excerptState(), {
     direction: "Build a separate dedicated excerpt subsystem.",
     impact: "high",
     reversibility: "hard"
-  });
-  const decided = recordDecision(assessed.state, "stay");
+  }, forkAnalysis);
+  const automatic = recordDecision(structuredClone(assessed.state), "stay");
+  assert.equal(automatic.state.memory.rules.length, 0);
+  const decided = recordDecision(assessed.state, "stay", "", { retainRule: true });
   assert.equal(decided.result.ok, true);
   assert.equal(decided.state.status, "resolved");
+  assert.equal(decided.state.alignment.score, null);
   assert.ok(decided.state.memory.rules.length === 1);
 });
 
@@ -53,15 +68,27 @@ test("ignore suppresses the same concern without saving memory", () => {
     direction: "Build a separate dedicated excerpt subsystem.",
     impact: "high",
     reversibility: "hard"
-  });
+  }, forkAnalysis);
   const decided = recordDecision(assessed.state, "ignore");
   assert.equal(decided.state.memory.rules.length, 0);
   const repeated = assessDirection(decided.state, {
     direction: "Build a separate dedicated excerpt subsystem.",
     impact: "high",
     reversibility: "hard"
-  });
-  assert.equal(repeated.result.status, "aligned");
+  }, forkAnalysis);
+  assert.equal(repeated.result.status, "resolved");
+  assert.equal(repeated.result.score, null, "ignoring a conflict must not imply alignment");
+});
+
+test("ignoring one concern does not suppress different plans under a long requirement", () => {
+  const initial = excerptState();
+  initial.mission.raw = "保持现有结构。".repeat(80);
+  initial.mission.summary = initial.mission.raw;
+  const first = assessDirection(initial, { direction: "新增独立导航。", impact: "high" }, forkAnalysis);
+  const ignored = recordDecision(first.state, "ignore");
+  const other = assessDirection(ignored.state, { direction: "改成独立收费产品。", impact: "high" }, forkAnalysis);
+  assert.equal(other.result.status, "fork");
+  assert.ok(other.state.pendingDecision);
 });
 
 test("quiet mode suppresses new direction cards and completion warnings", () => {
@@ -71,29 +98,31 @@ test("quiet mode suppresses new direction cards and completion warnings", () => 
     direction: "Build a separate dedicated excerpt subsystem.",
     impact: "high",
     reversibility: "hard"
-  });
+  }, forkAnalysis);
   assert.equal(assessed.result.detectedStatus, "fork");
-  assert.equal(assessed.result.status, "aligned");
+  assert.equal(assessed.result.status, "resolved");
   assert.equal(assessed.state.pendingDecision, null);
   const finished = finishTask(assessed.state, "Implemented the feature.");
-  assert.equal(finished.result.aligned, true);
+  assert.equal(finished.result.aligned, null);
   assert.equal(finished.result.muted, undefined);
 });
 
-test("stance changes how readily Hoop questions a high-impact alternative", () => {
+test("model analysis handles conceptual forks without keyword rules", () => {
   const proposal = {
-    direction: "Introduce a compact event journal and a new visual comparison view.",
+    direction: "Turn the quiet companion into a mandatory project approval center.",
     impact: "high",
     reversibility: "moderate",
-    alternatives: ["Keep the existing flow", "Add the comparison view"]
+    alternatives: ["Stay advisory", "Require approval"]
   };
-  const following = excerptState();
-  following.stance = "follow";
-  assert.equal(assessDirection(following, proposal).result.status, "aligned");
-
-  const questioning = excerptState();
-  questioning.stance = "question";
-  assert.equal(assessDirection(questioning, proposal).result.status, "fork");
+  const result = assessDirection(excerptState(), proposal, {
+    source: "model",
+    status: "drift",
+    score: 0.18,
+    confidence: 0.95,
+    reason: "Mandatory approval changes the product from advisory to blocking."
+  }).result;
+  assert.equal(result.status, "drift");
+  assert.equal(result.analyzer, "model");
 });
 
 
@@ -109,10 +138,16 @@ test("detects the Excerpt Notebook fork in Chinese", () => {
     direction: "创建一个独立的摘抄子系统，拥有自己的导航和排序。",
     impact: "high",
     reversibility: "hard"
+  }, {
+    ...forkAnalysis,
+    humanSummary: "摘抄本与普通笔记平级。",
+    agentSummary: "创建独立摘抄子系统。",
+    reason: "当前方案改变了用户明确要求保留的信息架构。"
   });
   assert.ok(["fork", "drift"].includes(assessed.result.status));
   assert.ok(assessed.result.reasons.length >= 1);
   assert.match(assessed.result.reasons[0], /当前方案/);
   const decided = recordDecision(assessed.state, "stay");
-  assert.match(decided.result.guidance, /保持用户方向/);
+  assert.match(decided.result.guidance, /请按原要求继续/);
+  assert.match(decided.result.guidance, /不要采用这个方案/);
 });

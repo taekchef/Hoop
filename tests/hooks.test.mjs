@@ -48,8 +48,8 @@ test("UserPromptSubmit captures intent at the installed project root and returns
   assert.equal(output.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.match(output.hookSpecificOutput.additionalContext, /Current human direction:/);
   assert.match(output.hookSpecificOutput.additionalContext, /peer-level/i);
-  assert.equal(fs.existsSync(path.join(projectDir, ".hoop", "state.json")), true);
-  assert.equal(fs.existsSync(path.join(projectDir, "packages", "app", ".hoop", "state.json")), false);
+  assert.equal(fs.existsSync(path.join(projectDir, ".hoop", "sessions")), true);
+  assert.equal(fs.existsSync(path.join(projectDir, "packages", "app", ".hoop", "sessions")), false);
 
   await runHook(projectDir, {
     hook_event_name: "UserPromptSubmit",
@@ -57,7 +57,7 @@ test("UserPromptSubmit captures intent at the installed project root and returns
     session_id: "session-a",
     prompt: "Continue with the implementation."
   });
-  assert.match(loadState(projectDir).mission.summary, /peer-level/i);
+  assert.match(loadState(projectDir, "session-a").mission.summary, /peer-level/i);
 
   await runHook(projectDir, {
     hook_event_name: "UserPromptSubmit",
@@ -65,12 +65,13 @@ test("UserPromptSubmit captures intent at the installed project root and returns
     session_id: "session-b",
     prompt: "Build a lightweight local companion for another project."
   });
-  const nextSession = loadState(projectDir);
+  const nextSession = loadState(projectDir, "session-b");
   assert.equal(nextSession.session.id, "session-b");
   assert.match(nextSession.mission.summary, /lightweight local companion/i);
+  assert.match(loadState(projectDir, "session-a").mission.summary, /peer-level/i);
 });
 
-test("a successful Stop closes the task so the next prompt in the same session starts a new mission", async (t) => {
+test("Stop ends a turn while preserving human direction for the same task", async (t) => {
   const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-task-boundary-"));
   t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
 
@@ -86,7 +87,7 @@ test("a successful Stop closes the task so the next prompt in the same session s
     session_id: "session-a",
     last_assistant_message: "Implementation and tests are complete."
   });
-  assert.equal(loadState(projectDir).status, "resolved");
+  assert.equal(loadState(projectDir, "session-a").status, "resolved");
 
   await runHook(projectDir, {
     hook_event_name: "UserPromptSubmit",
@@ -94,9 +95,9 @@ test("a successful Stop closes the task so the next prompt in the same session s
     session_id: "session-a",
     prompt: "Build a lightweight local companion for another feature."
   });
-  const next = loadState(projectDir);
-  assert.match(next.mission.summary, /lightweight local companion/i);
-  assert.doesNotMatch(next.mission.raw, /Excerpt Notebook/i);
+  const next = loadState(projectDir, "session-a");
+  assert.match(next.mission.raw, /lightweight local companion/i);
+  assert.match(next.mission.raw, /Excerpt Notebook/i);
 });
 
 test("Stop records a completion glance and fails open with an empty JSON response", async (t) => {

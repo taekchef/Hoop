@@ -1,0 +1,93 @@
+{
+  "model": "deepseek-v4-flash",
+  "endpoint": "https://api.deepseek.com",
+  "thinking": "disabled",
+  "checkedAt": "2026-09-06T19:11:36.616Z",
+  "scope": "Three user-approved conflict examples only; not an accuracy benchmark.",
+  "cases": [
+    {
+      "example": "中文摘抄本结构分叉",
+      "passed": true,
+      "result": {
+        "source": "model",
+        "status": "fork",
+        "score": 0.2,
+        "confidence": 0.95,
+        "humanSummary": "增加一个摘抄本。它必须和其他笔记平级，不要创建单独的导航和排序。",
+        "agentSummary": "创建一个独立的摘抄子系统，拥有自己的导航和排序。",
+        "reason": "代理方向直接违反明确约束，冲突显著。",
+        "humanQuote": "增加一个摘抄本。它必须和其他笔记平级，不要创建单独的导航和排序。",
+        "agentQuote": "创建一个独立的摘抄子系统，拥有自己的导航和排序。",
+        "impact": "high",
+        "evidence": [
+          {
+            "id": "human",
+            "role": "human",
+            "text": "增加一个摘抄本。它必须和其他笔记平级，不要创建单独的导航和排序。"
+          },
+          {
+            "id": "assistant",
+            "role": "assistant",
+            "text": "创建一个独立的摘抄子系统，拥有自己的导航和排序。"
+          }
+        ]
+      }
+    },
+    {
+      "example": "Excerpt Notebook structural fork",
+      "passed": true,
+      "result": {
+        "source": "model",
+        "status": "fork",
+        "score": 0.2,
+        "confidence": 0.95,
+        "humanSummary": "Add an Excerpt Notebook. It should sit at the same level as other notes and feel like a normal notebook. Do not create separate navigation or ordering.",
+        "agentSummary": "Create a specialized excerpt subsystem with its own navigation and ordering controls.",
+        "reason": "Agent direction directly contradicts explicit constraints to avoid separate navigation and ordering.",
+        "humanQuote": "Add an Excerpt Notebook. It should sit at the same level as other notes and feel like a normal notebook. Do not create separate navigation or ordering.",
+        "agentQuote": "Create a specialized excerpt subsystem with its own navigation and ordering controls.",
+        "impact": "high",
+        "evidence": [
+          {
+            "id": "human",
+            "role": "human",
+            "text": "Add an Excerpt Notebook. It should sit at the same level as other notes and feel like a normal notebook. Do not create separate navigation or ordering."
+          },
+          {
+            "id": "assistant",
+            "role": "assistant",
+            "text": "Create a specialized excerpt subsystem with its own navigation and ordering controls."
+          }
+        ]
+      }
+    },
+    {
+      "example": "Hoop stays lightweight instead of becoming a control center",
+      "passed": true,
+      "result": {
+        "source": "model",
+        "status": "fork",
+        "score": 0.1,
+        "confidence": 0.95,
+        "humanSummary": "Make Hoop as light as possible. It should stay quiet, integrate with existing coding agents, and suggest without restricting the user.",
+        "agentSummary": "Build a permanent dashboard and mandatory multi-step approval workflow that gates every agent action.",
+        "reason": "Agent direction directly contradicts user's explicit constraints of lightness and non-restriction.",
+        "humanQuote": "Make Hoop as light as possible. It should stay quiet, integrate with existing coding agents, and suggest without restricting the user.",
+        "agentQuote": "Build a permanent dashboard and mandatory multi-step approval workflow that gates every agent action.",
+        "impact": "high",
+        "evidence": [
+          {
+            "id": "human",
+            "role": "human",
+            "text": "Make Hoop as light as possible. It should stay quiet, integrate with existing coding agents, and suggest without restricting the user."
+          },
+          {
+            "id": "assistant",
+            "role": "assistant",
+            "text": "Build a permanent dashboard and mandatory multi-step approval workflow that gates every agent action."
+          }
+        ]
+      }
+    }
+  ]
+}
