@@ -79,6 +79,7 @@ const tools = [
         action: { type: "string", enum: ["stay", "compare", "ignore"] },
         note: { type: "string", description: "Optional human-authored clarification." },
         decision_id: { type: "string", description: "The decision_id being resolved." },
+        retain_rule: { type: "boolean", description: "Opt-in: set true only when the user explicitly asks to remember this rule for future sessions in this project." },
         session_id: sessionProperty
       },
       additionalProperties: false
@@ -209,7 +210,10 @@ async function handleTool(name, args, projectDir, fallbackSessionId) {
     return textResult(await awaitDecision(projectDir, args, sessionId));
   }
   if (name === "hoop_record_decision") {
-    const payload = decide(projectDir, args.action, args.note, sessionId, { decisionId: args.decision_id });
+    const payload = decide(projectDir, args.action, args.note, sessionId, {
+      decisionId: args.decision_id,
+      retainRule: args.retain_rule === true
+    });
     return textResult(payload.result, payload.result.ok === false);
   }
   if (name === "hoop_finish") {

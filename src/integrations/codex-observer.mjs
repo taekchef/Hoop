@@ -3,14 +3,113 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { captureIntent } from "../core/mission.mjs";
+import { captureGitBaselineSync } from "../core/git.mjs";
 import { checkDirection, events } from "../core/service.mjs";
+import { addChangedPaths, addToolAction } from "../core/state.mjs";
 import { listStates, loadState, updateState } from "../core/storage.mjs";
-import { cleanText, redactSecrets } from "../core/utils.mjs";
+import { cleanText, redactSecrets, unique } from "../core/utils.mjs";
 import { loadAnalyzerSettings } from "../core/analyzer.mjs";
 
 const contextPrefix = /^(?:# AGENTS\.md instructions|<environment_context>|<recommended_plugins>|<permissions instructions>|<turn_aborted>)/;
+const READ_ONLY_TOOLS = new Set([
+  "read_file", "view_file", "list_dir", "find_by_name", "grep_search", "grep",
+  "glob", "search", "read", "ls", "cat", "web_search", "hoop_get_state"
+]);
+const READ_ONLY_SHELL_PREFIX = /^(?:ls|cat|head|tail|rg|grep|find|pwd|which|wc|stat|git\s+(?:status|log|diff|show|branch))\b/;
+const MUTATING_SHELL_PATTERN = /(?:>>?|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btee\b|\bchmod\b|\btouch\b|\bmkdir\b|\bnpm\s+(?:i|install|uninstall|add|remove)\b|\byarn\s+(?:add|remove)\b|\bpnpm\s+(?:add|remove)\b|\bpip3?\s+install\b)/;
 
-// Only public messages are observed. Reasoning, tool arguments and tool output never enter Hoop.
+function extractPatchPaths(text) {
+  const paths = [];
+  for (const match of String(text || "").matchAll(/^\*\*\*\s+(?:Update|Add|Delete|Move to)\s+File:\s+(.+)$/gm)) {
+    const filePath = cleanText(redactSecrets(match[1]), 200);
+    if (filePath) paths.push(filePath);
+  }
+  return paths;
+}
+
+function extractCommandPaths(command) {
+  const paths = [];
+  for (const token of String(command || "").split(/\s+/)) {
+    const cleaned = token.replace(/^['"`]|['"`,;]+$/g, "");
+    if (!cleaned || cleaned.startsWith("-") || cleaned.includes("://")) continue;
+    if (/(?:^|\/)(?:package\.json|pyproject\.toml|requirements\.txt|Cargo\.toml|go\.mod|Gemfile|composer\.json)$/.test(cleaned)
+      || (/^[A-Za-z0-9_./-]+\/[A-Za-z0-9_.-]+$/.test(cleaned) && !cleaned.startsWith("/dev/"))) {
+      paths.push(cleanText(redactSecrets(cleaned), 200));
+    }
+  }
+  return paths;
+}
+
+function isReadOnlyAction(toolName, commandText) {
+  const lower = String(toolName || "").toLowerCase();
+  if (READ_ONLY_TOOLS.has(lower)) return true;
+  if (["shell", "shell_command", "exec_command", "bash", "local_shell_call", "run_command"].includes(lower)) {
+    const cmd = String(commandText || "").trim();
+    if (!cmd) return true;
+    return READ_ONLY_SHELL_PREFIX.test(cmd) && !MUTATING_SHELL_PATTERN.test(cmd);
+  }
+  return false;
+}
+
+function parseToolCall(toolName, rawArgs, callId, id, timestamp) {
+  const name = cleanText(redactSecrets(toolName || "tool"), 80) || "tool";
+  let parsed = rawArgs;
+  if (typeof rawArgs === "string" && rawArgs.trim().startsWith("{")) {
+    try { parsed = JSON.parse(rawArgs); } catch { parsed = rawArgs; }
+  }
+  const paths = [];
+  let commandText = "";
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    for (const key of ["file_path", "filePath", "path", "target_file", "targetFile"]) {
+      if (typeof parsed[key] === "string" && parsed[key].trim()) paths.push(cleanText(redactSecrets(parsed[key]), 200));
+    }
+    for (const key of ["paths", "files"]) {
+      if (Array.isArray(parsed[key])) {
+        for (const item of parsed[key]) {
+          if (typeof item === "string" && item.trim()) paths.push(cleanText(redactSecrets(item), 200));
+        }
+      }
+    }
+    if (typeof parsed.patch === "string") paths.push(...extractPatchPaths(parsed.patch));
+    if (typeof parsed.input === "string") paths.push(...extractPatchPaths(parsed.input));
+    const rawCmd = parsed.cmd ?? parsed.command;
+    if (Array.isArray(rawCmd)) commandText = rawCmd.map(String).join(" ");
+    else if (typeof rawCmd === "string") commandText = rawCmd;
+  } else if (typeof rawArgs === "string") {
+    const patchPaths = extractPatchPaths(rawArgs);
+    if (patchPaths.length) paths.push(...patchPaths);
+    else if (["shell", "shell_command", "exec_command", "bash", "local_shell_call"].includes(name.toLowerCase())) {
+      commandText = rawArgs;
+    }
+  } else if (Array.isArray(rawArgs)) {
+    commandText = rawArgs.map(String).join(" ");
+  }
+
+  if (commandText) paths.push(...extractCommandPaths(commandText));
+  const uniquePaths = unique(paths).slice(0, 8);
+  const readOnly = isReadOnlyAction(name, commandText);
+  const redactedCmd = commandText ? cleanText(redactSecrets(commandText), 140) : "";
+  const summary = cleanText(
+    redactedCmd
+      ? `${name}: ${redactedCmd}`
+      : uniquePaths.length
+        ? `${name}: ${uniquePaths.join(", ")}`
+        : name,
+    180
+  );
+  return {
+    id,
+    kind: "tool_action",
+    toolName: name,
+    ...(callId ? { callId: cleanText(callId, 80) } : {}),
+    paths: uniquePaths,
+    summary,
+    readOnly,
+    at: timestamp
+  };
+}
+
+// Public messages and redacted tool-call metadata are observed. Reasoning, raw tool outputs, and full source never enter Hoop.
 export function codexEvent(record, id) {
   const value = record.payload || {};
   if (record.type === "response_item" && value.type === "message") {
@@ -21,6 +120,15 @@ export function codexEvent(record, id) {
       .replace(/^\s*## My request:\s*/, ""), 2200);
     if (!text) return null;
     return { id, role: value.role === "user" ? "human" : "assistant", text, at: record.timestamp, kind: "message", final: value.role === "assistant" && value.channel === "final" };
+  }
+  if (record.type === "response_item" && value.type === "function_call") {
+    return parseToolCall(value.name, value.arguments, value.call_id, id, record.timestamp);
+  }
+  if (record.type === "response_item" && value.type === "custom_tool_call") {
+    return parseToolCall(value.name, value.input, value.call_id, id, record.timestamp);
+  }
+  if (record.type === "response_item" && value.type === "local_shell_call") {
+    return parseToolCall("shell", value.action?.command ?? value.command, value.call_id, id, record.timestamp);
   }
   if (record.type === "event_msg" && ["task_started", "task_complete", "turn_aborted"].includes(value.type)) {
     return { id, kind: value.type === "task_started" ? "start" : "sleep", at: record.timestamp };
@@ -103,7 +211,11 @@ export function ingestCodexEvents(projectDir, sessionId, batch) {
     for (const event of batch.events) {
       if (Number(event.id) <= state.observation.cursor) continue;
       if (event.kind === "message") {
-        if (event.role === "human") captureIntent(state, event.text, "codex-local", { sessionId, host: "codex", newTask: !state.mission.raw });
+        const wasEmpty = !state.mission.raw;
+        if (event.role === "human") {
+          captureIntent(state, event.text, "codex-local", { sessionId, host: "codex", newTask: wasEmpty });
+          if (wasEmpty) state.observation.gitBaseline = captureGitBaselineSync(projectDir);
+        }
         const evidence = [...state.observation.evidence, event];
         const human = evidence.filter((e) => e.role === "human");
         state.observation.evidence = [...human.slice(0, 1), ...human.slice(1).slice(-3), ...evidence.filter((e) => e.role === "assistant").slice(-6)];
@@ -112,6 +224,11 @@ export function ingestCodexEvents(projectDir, sessionId, batch) {
         if (event.role === "assistant") state.trajectory.summary = event.text;
         state.observation.sleeping = Boolean(event.final);
         state.observation.activity = event.final ? "idle" : "running";
+      } else if (event.kind === "tool_action") {
+        addToolAction(state, event);
+        if (!event.readOnly && event.paths?.length) addChangedPaths(state, event.paths);
+        state.observation.sleeping = false;
+        state.observation.activity = "running";
       } else {
         state.observation.sleeping = event.kind === "sleep";
         state.observation.activity = event.kind === "start" ? "running" : "idle";

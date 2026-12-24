@@ -3,12 +3,15 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  addRuleForProjectAsync,
   analyzerConfig,
   checkDirection,
   configureAnalyzer,
   decide,
   events,
   getState,
+  listRules,
+  removeRuleForProjectAsync,
   reset,
   setIntent,
   setMuted,
@@ -135,7 +138,7 @@ export function createHoopServer(options = {}) {
       const origin = request.headers.origin;
       if (origin && origin !== `http://${request.headers.host}`) return sendJson(response, 403, { error: "不接受其他网页发起的操作。" });
       if (request.headers["sec-fetch-site"] === "cross-site") return sendJson(response, 403, { error: "不接受跨站请求。" });
-      if (request.method === "POST" && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
+      if (["POST", "DELETE"].includes(request.method) && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
       if (request.method === "POST" && request.headers["content-type"] && !request.headers["content-type"].startsWith("application/json")) return sendJson(response, 415, { error: "请使用 JSON 提交。" });
       if (request.method === "GET" && url.pathname === "/api/state") {
         return sendJson(response, 200, visibleState());
@@ -175,6 +178,7 @@ export function createHoopServer(options = {}) {
           selection: { automatic: !pinnedSession, pending: taskStates().filter((s) => !s.muted && s.pendingDecision).length },
           integrations: doctor(projectDir),
           usage: usageReport(projectDir),
+          rulesCount: listRules(projectDir).length,
           observer: observer.status()
         });
       }
@@ -255,8 +259,30 @@ export function createHoopServer(options = {}) {
       if (request.method === "POST" && url.pathname === "/api/decision") {
         const body = await bodyJson(request);
         const sessionId = body.session_id || visibleState().session.id;
-        const payload = decide(projectDir, body.action, body.note, sessionId, { decisionId: body.decision_id, retainRule: body.retain_rule });
+        const payload = decide(projectDir, body.action, body.note, sessionId, { decisionId: body.decision_id, retainRule: body.retain_rule === true });
         return sendJson(response, payload.result.ok ? 200 : 409, payload.result.ok ? payload : { error: payload.result.message });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/rules") {
+        return sendJson(response, 200, { rules: listRules(projectDir) });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/rules") {
+        if (needsSelection) throw new Error("请先选择一个工作项目。");
+        const body = await bodyJson(request);
+        const saved = await addRuleForProjectAsync(projectDir, body.text, body.source || "ui");
+        broadcast(visibleState());
+        return sendJson(response, 200, saved);
+      }
+
+      if (request.method === "DELETE" && url.pathname.startsWith("/api/rules/")) {
+        if (needsSelection) throw new Error("请先选择一个工作项目。");
+        const rawId = decodeURIComponent(url.pathname.slice("/api/rules/".length));
+        if (!rawId || rawId.includes("/")) return sendJson(response, 400, { error: "规则 ID 无效。" });
+        const removed = await removeRuleForProjectAsync(projectDir, rawId);
+        if (!removed.ok) return sendJson(response, 404, { error: "未找到该规则。" });
+        broadcast(visibleState());
+        return sendJson(response, 200, removed);
       }
 
       if (request.method === "POST" && url.pathname === "/api/stance") {

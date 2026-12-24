@@ -53,6 +53,7 @@
             <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
             <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
           </details>
+          <label class="retain-rule"><input id="retainRuleToggle" type="checkbox" /><span>记住为本项目规则（跨会话生效）</span></label>
           <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
           <button class="text-button ignore" data-decision="ignore">这次忽略</button>
         </div>
@@ -65,6 +66,7 @@
       <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
       <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
       <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
+      <button class="settings-entry" id="rulesEntry"><span>项目规则<small id="rulesSummary">暂无保存的规则</small></span><span>管理</span></button>
       <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
       <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
         <p class="field-note" id="usageDetails"></p>
@@ -101,6 +103,16 @@
       <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
       <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
       <div id="sessionList"></div>
+    </section>
+    <section class="panel" id="rulesPanel" hidden aria-labelledby="rulesTitle">
+      <header class="panel-heading"><h1 id="rulesTitle">项目规则</h1><button class="text-button" data-close>返回</button></header>
+      <p class="panel-intro" id="rulesScope">跨会话生效的项目规则，仅在你主动保存时写入 .hoop/rules.json。</p>
+      <form id="ruleForm" class="rule-form">
+        <label>新增项目规则<input id="ruleInput" maxlength="280" required autocomplete="off" placeholder="例如：不要引入新的运行时依赖" /></label>
+        <output id="ruleError" role="status"></output>
+        <button class="primary wide" id="addRuleButton" type="submit">添加规则</button>
+      </form>
+      <div id="rulesList" class="rules-list" aria-label="已保存的项目规则"></div>
     </section>
     <div class="toast" id="toast" role="status" hidden></div>
   </main>

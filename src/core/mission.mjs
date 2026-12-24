@@ -1,4 +1,5 @@
 import { addTimeline } from "./state.mjs";
+import { loadProjectRules } from "./rules.mjs";
 import { cleanText, nowIso, uniqueText } from "./utils.mjs";
 
 const CONSTRAINT_MARKERS_EN = /\b(should|must|need to|needs to|do not|don't|doesn't|does not|never|without|keep|preserve|remain|same level|peer[- ]level|instead|avoid|as light as possible|not too|rather than)\b/i;
@@ -76,6 +77,9 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
     state.pendingDecision = null;
     state.lastDecision = null;
     state.suppressed = [];
+    state.observation.toolActions = [];
+    state.observation.changedPaths = [];
+    state.observation.gitBaseline = null;
     state.trajectory = {
       summary: "",
       rationale: "",
@@ -105,13 +109,17 @@ export function captureIntent(state, prompt, source = "user", options = {}) {
   return state;
 }
 
-export function missionContext(state) {
+export function missionContext(state, projectRules) {
   const constraints = state.mission.constraints.length
     ? state.mission.constraints.map((item) => `- ${item}`).join("\n")
     : "- No explicit constraints captured yet.";
 
-  const rules = state.memory.rules.length
-    ? state.memory.rules.slice(-6).map((rule) => `- ${rule.text}`).join("\n")
+  const sharedRules = Array.isArray(projectRules)
+    ? projectRules
+    : (state.project?.root ? loadProjectRules(state.project.root) : []);
+  const activeRules = sharedRules.length ? sharedRules : (state.memory?.rules || []);
+  const rules = activeRules.length
+    ? activeRules.slice(-6).map((rule) => `- ${rule.text}`).join("\n")
     : "- No retained project rules yet.";
 
   return [

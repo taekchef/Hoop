@@ -50,16 +50,29 @@ function addCommandHook(settings, event, command, timeout = 2) {
   if (!exists) groups.push({ hooks: [{ type: "command", command, timeout }] });
 }
 
-function hasHoopHook(settings, host) {
-  if (!settings?.hooks || typeof settings.hooks !== "object") return false;
-  return Object.values(settings.hooks).some((groups) =>
-    (groups || []).some((group) =>
-      (group.hooks || []).some((hook) => {
-        const command = String(hook.command || "");
-        return command.includes("hoop.mjs hook --host ") && (!host || command.includes(`--host ${host}`));
-      })
+const HOOK_EVENTS = [
+  { name: "UserPromptSubmit", timeout: 2 },
+  { name: "PreToolUse", timeout: 2 },
+  { name: "PostToolUse", timeout: 2 },
+  { name: "Stop", timeout: 3 }
+];
+
+function installedHookEvents(settings, host) {
+  if (!settings?.hooks || typeof settings.hooks !== "object") return [];
+  return Object.entries(settings.hooks)
+    .filter(([, groups]) =>
+      (groups || []).some((group) =>
+        (group.hooks || []).some((hook) => {
+          const command = String(hook.command || "");
+          return command.includes("hoop.mjs hook --host ") && (!host || command.includes(`--host ${host}`));
+        })
+      )
     )
-  );
+    .map(([event]) => event);
+}
+
+function hasHoopHook(settings, host) {
+  return installedHookEvents(settings, host).length > 0;
 }
 
 function removeHoopHooks(settings) {
@@ -118,8 +131,7 @@ function installCodex(projectDir) {
   backup(hooksFile);
   const hooks = readJson(hooksFile);
   const command = hookCommand("codex", projectDir);
-  addCommandHook(hooks, "UserPromptSubmit", command, 2);
-  addCommandHook(hooks, "Stop", command, 3);
+  for (const event of HOOK_EVENTS) addCommandHook(hooks, event.name, command, event.timeout);
   writeJson(hooksFile, hooks);
   changes.push(path.relative(projectDir, hooksFile));
 
@@ -152,8 +164,7 @@ function installClaude(projectDir) {
   backup(settingsFile);
   const settings = readJson(settingsFile);
   const command = hookCommand("claude", projectDir);
-  addCommandHook(settings, "UserPromptSubmit", command, 2);
-  addCommandHook(settings, "Stop", command, 3);
+  for (const event of HOOK_EVENTS) addCommandHook(settings, event.name, command, event.timeout);
   writeJson(settingsFile, settings);
   changes.push(path.relative(projectDir, settingsFile));
 
@@ -252,18 +263,22 @@ export function uninstall(host, projectDir = process.cwd()) {
 
 export function doctor(projectDir = process.cwd()) {
   const root = path.resolve(projectDir);
+  const codexHooksFile = path.join(root, ".codex", "hooks.json");
+  const claudeSettingsFile = path.join(root, ".claude", "settings.json");
+  const codexHookEvents = fs.existsSync(codexHooksFile) ? installedHookEvents(readJson(codexHooksFile), "codex") : [];
+  const claudeHookEvents = fs.existsSync(claudeSettingsFile) ? installedHookEvents(readJson(claudeSettingsFile), "claude") : [];
   return {
     project: root,
     node: process.version,
     codex: {
-      hooks: fs.existsSync(path.join(root, ".codex", "hooks.json"))
-        && hasHoopHook(readJson(path.join(root, ".codex", "hooks.json")), "codex"),
+      hooks: codexHookEvents.length > 0,
+      hookEvents: codexHookEvents,
       mcp: fs.existsSync(path.join(root, ".codex", "config.toml"))
         && fs.readFileSync(path.join(root, ".codex", "config.toml"), "utf8").includes(HOOP_MARKER_START)
     },
     claude: {
-      hooks: fs.existsSync(path.join(root, ".claude", "settings.json"))
-        && hasHoopHook(readJson(path.join(root, ".claude", "settings.json")), "claude"),
+      hooks: claudeHookEvents.length > 0,
+      hookEvents: claudeHookEvents,
       mcp: fs.existsSync(path.join(root, ".mcp.json"))
         && Object.values(readJson(path.join(root, ".mcp.json")).mcpServers || {}).some(isHoopMcpDefinition)
     },
