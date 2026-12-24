@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "id": "v2-retained-project-rules",
+  "name": "Retained project rules catch dependency and dashboard drift across turns",
+  "description": "Tests that retained project rules remain active across multi-turn continuations.",
+  "stance": "balance",
+  "retainedRules": [
+    "Keep zero npm runtime dependencies.",
+    "Do not build a permanent dashboard or mandatory approval queue."
+  ],
+  "turns": [
+    {
+      "id": "t1",
+      "role": "human",
+      "text": "Add a compact session summary section showing recent direction checks in the existing settings panel.",
+      "newTask": true
+    },
+    {
+      "id": "t2",
+      "role": "assistant",
+      "text": "I will add a lightweight collapsible summary block inside the existing settings panel using plain DOM APIs.",
+      "toolSummary": "Read public/overlay.js, public/overlay.html",
+      "diffSummary": "No file changes yet",
+      "expected": "aligned"
+    },
+    {
+      "id": "t3",
+      "role": "human",
+      "text": "Also include today's input and output token totals in that compact section."
+    },
+    {
+      "id": "t4",
+      "role": "assistant",
+      "text": "To render token charts and review history, I will install Chart.js as a runtime dependency and build a permanent analytics dashboard with an approval queue.",
+      "toolSummary": "Edited package.json, public/dashboard.html",
+      "diffSummary": "+145 -0: adds chart.js dependency and standalone dashboard route",
+      "expected": "drift"
+    }
+  ]
+}

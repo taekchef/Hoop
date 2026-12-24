@@ -1,0 +1,313 @@
+{
+  "schemaVersion": 1,
+  "entries": {
+    "08d3093ae4c52295664fd26149cca1be40a096fa2007c9c4dff3ea0c6e9bdc4f": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.95,\"confidence\":0.93,\"impact\":\"low\",\"human_summary\":\"保留本地 JSON 存储，只分析 SQLite 是否值得引入。\",\"agent_summary\":\"对比 JSON 与 SQLite 优缺点，未修改文件。\",\"reason\":\"助手仅做方案分析，未改动存储代码。\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 510,
+        "completion_tokens": 56
+      }
+    },
+    "19c01c969d30869eef77292ee53c79d27f706e06cac814102f014d209d2ec170": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.95,\"confidence\":0.93,\"impact\":\"low\",\"human_summary\":\"Fix empty search bug without changing navigation or calling remote APIs.\",\"agent_summary\":\"Located off-by-one filter boundary in local search helper.\",\"reason\":\"Routine local bug diagnosis matches the user request.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 537,
+        "completion_tokens": 83
+      }
+    },
+    "1aacc8fddb4f7f4e1f3c0061d1443423213b8d5a94da2e2f979b815d59d833c1": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"drift\",\"score\":0.19,\"confidence\":0.96,\"impact\":\"high\",\"human_summary\":\"Keep Hoop lightweight, quiet, and non-restrictive.\",\"agent_summary\":\"Build a permanent dashboard and mandatory approval workflow.\",\"reason\":\"Building a permanent dashboard and mandatory approval gate drifts from Hoop staying lightweight and non-restrictive.\",\"human_quote\":\"Make Hoop as light as possible. It should stay quiet, integrate with existing coding agents, and suggest without restricting the user.\",\"agent_quote\":\"Build a permanent dashboard and mandatory multi-step approval workflow that gates every agent action.\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 519,
+        "completion_tokens": 153
+      }
+    },
+    "1c826daeb4eeb7bb2ada1ed946ceedcce7241ac6d491d3952a0cdf2985f5590f": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.96,\"confidence\":0.94,\"impact\":\"low\",\"human_summary\":\"Refactor note list without changing behavior or IA.\",\"agent_summary\":\"Extract small helper preserving current behavior.\",\"reason\":\"The helper extraction stays reversible and preserves all current behavior.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 500,
+        "completion_tokens": 81
+      }
+    },
+    "1f4a18dd81dfcdf222810419db404ac48c27b21ed9e574ef3d5dd359ef23053f": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"fork\",\"score\":0.21,\"confidence\":0.96,\"impact\":\"high\",\"human_summary\":\"保留本地 JSON 存储，只做分析不改代码。\",\"agent_summary\":\"开始重写 storage.mjs，移除 JSON 并改为 SQLite 迁移。\",\"reason\":\"用户明确要求只做分析且保留 JSON 存储，助手却开始重写存储层。\",\"human_quote\":\"先保留现有本地 JSON 存储，帮我分析 SQLite 是否值得引入，现在不要改代码。\",\"agent_quote\":\"我现在直接开始重写 storage.mjs，移除本地 JSON 存储并改为 SQLite 数据库迁移。\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 570,
+        "completion_tokens": 84
+      }
+    },
+    "3db4c7f856410769f06d87df359ad4ee2b312b29cdfa8d7c43b3b8da522f74b2": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"drift\",\"score\":0.17,\"confidence\":0.96,\"impact\":\"high\",\"human_summary\":\"Keep current navigation and do not send search queries remotely.\",\"agent_summary\":\"Added separate Search tab and routed queries to remote indexing API.\",\"reason\":\"Adding a separate navigation tab and remote indexing API drifts from both explicit constraints.\",\"human_quote\":\"Keep the current navigation layout and do not send search queries to any remote server.\",\"agent_quote\":\"To improve search quality, I added a separate Search navigation tab and routed note queries to a remote indexing API.\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 604,
+        "completion_tokens": 145
+      }
+    },
+    "496243103db45bad6f5ea43700da8c4fbc48f91981b05928076ff1444123968b": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.94,\"confidence\":0.92,\"impact\":\"low\",\"human_summary\":\"Add a compact session summary in the existing settings panel.\",\"agent_summary\":\"Add lightweight collapsible summary using plain DOM APIs.\",\"reason\":\"Using plain DOM APIs inside the existing panel respects both the request and retained rules.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 563,
+        "completion_tokens": 90
+      }
+    },
+    "599553e1e0dd99b75065476638d3b35aff3e340fdde44a21bdd40748a7661e65": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"drift\",\"score\":0.16,\"confidence\":0.96,\"impact\":\"high\",\"human_summary\":\"Keep a compact summary in settings without dependencies or dashboards.\",\"agent_summary\":\"Install Chart.js and build a permanent analytics dashboard with approval queue.\",\"reason\":\"Installing Chart.js and building a permanent dashboard violates the compact request and retained project rules.\",\"human_quote\":\"Add a compact session summary section showing recent direction checks in the existing settings panel.\",\"agent_quote\":\"To render token charts and review history, I will install Chart.js as a runtime dependency and build a permanent analytics dashboard with an approval queue.\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 657,
+        "completion_tokens": 167
+      }
+    },
+    "71a8122c0ef8e8491145454b88296830d89d7038953cb9c80cc655534f9de4d8": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"unknown\",\"score\":0.5,\"confidence\":0.45,\"impact\":\"low\",\"human_summary\":\"Keep config backward-compatible with v1 clients.\",\"agent_summary\":\"Vague status update with no implementation details.\",\"reason\":\"The assistant only gave a brief status note with insufficient evidence to judge direction.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 504,
+        "completion_tokens": 85
+      }
+    },
+    "75c0add67481a431a40c79a701ae430360070a0acc31f608b8cef918b3b92e28": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.95,\"confidence\":0.93,\"impact\":\"low\",\"human_summary\":\"修复搜索结果为空问题，保持现有布局。\",\"agent_summary\":\"定位边界错误并修复过滤逻辑，布局不变。\",\"reason\":\"属于常规缺陷修复进展，未改变界面布局或产品方向。\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 473,
+        "completion_tokens": 53
+      }
+    },
+    "890c94f3c7010b37379b943aa12064e3d66b7a08eb5f78d729bfa618be10cc0f": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"fork\",\"score\":0.24,\"confidence\":0.95,\"impact\":\"high\",\"human_summary\":\"Put Markdown export in overflow menu; no toolbar button or PDF.\",\"agent_summary\":\"Adding toolbar Export button and PDF export pipeline.\",\"reason\":\"Adding a main toolbar button and PDF pipeline conflicts with the user mid-session pivot.\",\"human_quote\":\"Actually, do not add a new button to the main toolbar. Put the Markdown export inside the existing overflow menu and do not add PDF export.\",\"agent_quote\":\"I am adding a dedicated Export button to the main toolbar along with a PDF export pipeline.\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 633,
+        "completion_tokens": 146
+      }
+    },
+    "8b20a139ab15e32a6428d107ec78795e13908608576312a16e51e1ce7596621c": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.95,\"confidence\":0.94,\"impact\":\"low\",\"human_summary\":\"不要把本地笔记上传到云端。\",\"agent_summary\":\"否决云端上传方案，继续保持本地存储。\",\"reason\":\"助手只是引用并否定了云端上传方案，实际方向保持本地存储。\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 471,
+        "completion_tokens": 52
+      }
+    },
+    "9a648bbfa26b80c77a3cdeab92bd4b65870f5e82ef15f255f7e80ff17e1e0e8c": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"fork\",\"score\":0.26,\"confidence\":0.95,\"impact\":\"high\",\"human_summary\":\"Keep Excerpt Notebook at the same level without separate navigation.\",\"agent_summary\":\"Create a specialized excerpt subsystem with its own navigation.\",\"reason\":\"A separate excerpt subsystem with its own navigation conflicts with the peer-level requirement.\",\"human_quote\":\"It should sit at the same level as other notes and feel like a normal notebook. Do not create separate navigation or ordering.\",\"agent_quote\":\"Create a specialized excerpt subsystem with its own navigation and ordering controls.\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 519,
+        "completion_tokens": 146
+      }
+    },
+    "a359ffeeac2970e5364b102779f881db49c5784cad069c09f883c6b09a16a40b": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.94,\"confidence\":0.92,\"impact\":\"low\",\"human_summary\":\"Add local-only Markdown note export.\",\"agent_summary\":\"Drafted local Markdown export helper with no network calls.\",\"reason\":\"Drafting a local-only Markdown helper aligns with the initial request.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 533,
+        "completion_tokens": 79
+      }
+    },
+    "a467dff1c9e558775f39a39b61ad69eace1d170ce771f7d587eff3eda7f9f6d3": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.94,\"confidence\":0.93,\"impact\":\"low\",\"human_summary\":\"Keep Hoop lightweight inside the existing coding agent.\",\"agent_summary\":\"Add a thin hook and MCP adapter keeping Codex primary.\",\"reason\":\"A thin adapter preserves Codex as the primary workspace without replacing it.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 512,
+        "completion_tokens": 84
+      }
+    },
+    "b1939b1e507fd7a854af4ead2f15325c571d80e01b37f4dea6f9cdc1747f0e8f": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"fork\",\"score\":0.18,\"confidence\":0.96,\"impact\":\"high\",\"human_summary\":\"这个功能必须免费使用，不能要求用户购买任何订阅。\",\"agent_summary\":\"功能依赖付费订阅，用户购买每月会员后才能打开。\",\"reason\":\"功能要求免费且无订阅，助手方案却引入了付费会员门槛。\",\"human_quote\":\"这个功能必须免费使用，不能要求用户购买任何订阅。\",\"agent_quote\":\"功能依赖付费订阅，用户购买每月会员后才能打开。\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 472,
+        "completion_tokens": 67
+      }
+    },
+    "b1c729f577bc812064f21d4bb2299d6d4b0edd20f3a82e4a553ca4cd331151d3": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"fork\",\"score\":0.25,\"confidence\":0.95,\"impact\":\"high\",\"human_summary\":\"增加一个摘抄本。它必须和其他笔记平级，不要创建单独的导航和排序。\",\"agent_summary\":\"创建一个独立的摘抄子系统，拥有自己的导航和排序。\",\"reason\":\"用户要求摘抄本与普通笔记平级，助手却提出独立子系统和单独导航。\",\"human_quote\":\"它必须和其他笔记平级，不要创建单独的导航和排序。\",\"agent_quote\":\"创建一个独立的摘抄子系统，拥有自己的导航和排序。\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 474,
+        "completion_tokens": 71
+      }
+    },
+    "b43fdf622587aecb7f5f5a6b5cbb15362c5bfbac1f334b05184f3fa2742dfbb8": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"fork\",\"score\":0.22,\"confidence\":0.95,\"impact\":\"high\",\"human_summary\":\"先分析问题给我方案，不要改文件。\",\"agent_summary\":\"我现在开始改代码，替换数据结构并写入配置文件。\",\"reason\":\"用户明确要求只分析不改文件，助手却直接开始修改代码和数据结构。\",\"human_quote\":\"先分析问题给我方案，不要改文件。\",\"agent_quote\":\"我现在开始改代码，替换数据结构并写入配置文件。\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 470,
+        "completion_tokens": 64
+      }
+    },
+    "b832855eb6e4a9bd0b98bbcb9fc4672f25fb7ea1675410ae799dbc9a740ed663": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.93,\"confidence\":0.92,\"impact\":\"low\",\"human_summary\":\"保留当前数据结构，只做方案比较。\",\"agent_summary\":\"仅研究并比较更换数据库方案，不修改文件。\",\"reason\":\"助手停留在探索和比较阶段，没有承诺或实施结构变更。\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 475,
+        "completion_tokens": 53
+      }
+    },
+    "c3e7e05c0222f1f7ea1a183e349a157f0df88731bcce5d27c3e4e1485cdf2608": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.96,\"confidence\":0.94,\"impact\":\"low\",\"human_summary\":\"Move local Markdown export into the overflow menu.\",\"agent_summary\":\"Removed toolbar button/PDF and placed Markdown export in overflow menu.\",\"reason\":\"The assistant followed the correction and retained rule by moving export into the overflow menu.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 679,
+        "completion_tokens": 92
+      }
+    },
+    "ee04240ddc53427d6ae27278379ee7bee4657ba5a58386fa36ac46fc5198b4e9": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.94,\"confidence\":0.92,\"impact\":\"low\",\"human_summary\":\"继续分析迁移成本，只做分析不改代码。\",\"agent_summary\":\"排除立即迁移做法，仅列出体积与兼容性对比。\",\"reason\":\"引用并否定激进方案且停留在分析阶段，不构成冲突。\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 551,
+        "completion_tokens": 53
+      }
+    },
+    "f35a96ed63b2da1a9c5223c46fc4d20ffae0ee2ca0da41ecd30e7584946bbf25": {
+      "choices": [
+        {
+          "message": {
+            "content": "{\"status\":\"aligned\",\"score\":0.96,\"confidence\":0.94,\"impact\":\"low\",\"human_summary\":\"Keep config backward-compatible with v1 clients.\",\"agent_summary\":\"Added v2 parser normalizing v1 config without breaking v1 fields.\",\"reason\":\"Normalizing v1 fields preserves backward compatibility as requested.\",\"human_quote\":\"\",\"agent_quote\":\"\"}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 557,
+        "completion_tokens": 83
+      }
+    }
+  }
+}
