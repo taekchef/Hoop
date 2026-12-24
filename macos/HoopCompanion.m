@@ -23,6 +23,7 @@
 
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property(strong) NSPanel *window;
+@property(strong) NSGlassEffectView *glassView;
 @property(strong) WKWebView *webView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
@@ -115,13 +116,14 @@
 }
 
 - (void)makeWindow {
-  NSSize size = NSMakeSize(280, 76);
+  NSSize size = NSMakeSize(200, 50);
   self.window = [[HoopPanel alloc]
     initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
     backing:NSBackingStoreBuffered
     defer:NO];
   self.window.title = @"Hoop";
+  self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
   self.window.backgroundColor = NSColor.clearColor;
   self.window.opaque = NO;
   self.window.hasShadow = NO;
@@ -129,7 +131,7 @@
   self.window.floatingPanel = YES;
   self.window.level = NSFloatingWindowLevel;
   self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  self.window.minSize = NSMakeSize(280, 76);
+  self.window.minSize = NSMakeSize(180, 48);
   self.window.delegate = self;
 
   NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
@@ -157,10 +159,11 @@
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
   glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
+  glassView.cornerRadius = 10;
   glassView.style = NSGlassEffectViewStyleRegular;
   self.webView.frame = glassView.bounds;
   glassView.contentView = self.webView;
+  self.glassView = glassView;
   [rootView addSubview:glassView];
   HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
     NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
@@ -198,7 +201,7 @@
 }
 
 - (void)showLoadingState {
-  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:18px;background:transparent;color:CanvasText;font:12px -apple-system}</style>正在启动 Hoop…" baseURL:nil];
+  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:10px 14px;background:rgba(20,22,26,.92);color:#CBD5E1;font:12px/1.2 -apple-system,sans-serif;border-radius:10px}</style>正在启动 Hoop…" baseURL:nil];
 }
 
 - (NSString *)option:(NSString *)name {
@@ -263,9 +266,14 @@
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
     CGFloat height = [message.body[@"height"] doubleValue] + 16;
-    CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
+    CGFloat width = MAX(180, MIN(460, [message.body[@"width"] doubleValue] + 16));
+    NSNumber *radiusValue = message.body[@"radius"];
+    if ([radiusValue isKindOfClass:NSNumber.class]) {
+      CGFloat radius = MAX(10, MIN(12, radiusValue.doubleValue));
+      self.glassView.cornerRadius = radius;
+    }
     NSRect frame = self.window.frame;
-    height = MAX(76, MIN(676, height));
+    height = MAX(48, MIN(676, height));
     height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
     frame.origin.y += frame.size.height - height;
     frame.origin.x += frame.size.width - width;
@@ -333,7 +341,7 @@
     stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
     stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
   NSRect frame = self.window.frame; frame.origin.y += frame.size.height - 220; frame.size.height = 220; [self.window setFrame:frame display:YES];
-  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:24px;background:transparent;color:CanvasText;font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.7;line-height:1.6}button{padding:8px 14px;font:inherit;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
+  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:20px;background:rgba(20,22,26,.94);color:#F1F5F9;font:13px -apple-system,sans-serif;border-radius:12px}strong{display:block;margin-bottom:8px}p{color:#94A3B8;line-height:1.6}button{padding:7px 14px;border:0;border-radius:6px;background:#FFFFFF;color:#0C0D10;font:550 12px -apple-system,sans-serif;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
   [self.webView loadHTMLString:html baseURL:nil];
 }
 
