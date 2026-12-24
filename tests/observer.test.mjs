@@ -214,3 +214,54 @@ test("observer coalesces process replies, checks completion, and resumes known o
   await eventually(() => getState(root, "older").mission.raw);
   assert.equal(resumed.status().sessions, 2, "an active older task must be discovered without restarting");
 });
+
+test("observed mode keeps full raw quotes in evidence while preserving concise summaries for direction and fallback", async (t) => {
+  const root = workspace(t);
+  const previous = process.env.HOOP_ANALYZER_API_KEY;
+  process.env.HOOP_ANALYZER_API_KEY = "test-only";
+  t.after(() => {
+    if (previous === undefined) delete process.env.HOOP_ANALYZER_API_KEY;
+    else process.env.HOOP_ANALYZER_API_KEY = previous;
+  });
+
+  const longHumanQuote = "新增摘抄本时必须和普通笔记保持平级，不要新建独立导航和排序。".repeat(12);
+  const longAgentQuote = "我准备新建一个独立摘抄子系统，带独立导航菜单、单独排序逻辑和新的路由结构。".repeat(12);
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    choices: [{
+      message: {
+        content: JSON.stringify({
+          status: "fork",
+          score: 0.22,
+          confidence: 0.94,
+          impact: "high",
+          human_summary: "摘抄本与普通笔记平级，不建独立导航。",
+          agent_summary: "准备新建带独立导航和排序的摘抄子系统。",
+          reason: "独立子系统与平级要求冲突。",
+          human_quote: longHumanQuote,
+          agent_quote: longAgentQuote
+        })
+      }
+    }]
+  })));
+
+  await configureAnalyzer(root, { mode: "model", model: "observed-summary-test", endpoint: "https://example.invalid/v1" });
+  const batch = {
+    cursor: 2,
+    events: [
+      codexEvent(message("user", longHumanQuote), "1"),
+      codexEvent(message("assistant", longAgentQuote), "2")
+    ]
+  };
+  const state = ingestCodexEvents(root, "obs", batch);
+  const checked = await checkDirection(root, { observed: true, direction: longAgentQuote, evidence: state.observation.evidence }, "obs");
+
+  assert.equal(checked.state.status, "fork");
+  assert.equal(checked.state.pendingDecision.humanDirection, "摘抄本与普通笔记平级，不建独立导航。");
+  assert.equal(checked.state.pendingDecision.agentDirection, "准备新建带独立导航和排序的摘抄子系统。");
+  assert.equal(checked.state.pendingDecision.evidence.length, 2);
+  assert.equal(checked.state.pendingDecision.evidence[0].text, longHumanQuote);
+  assert.equal(checked.state.pendingDecision.evidence[1].text, longAgentQuote);
+  assert.ok(checked.state.pendingDecision.instructions.stay.length <= 240);
+  assert.ok(checked.state.pendingDecision.instructions.compare.length <= 240);
+  assert.ok(!checked.state.pendingDecision.instructions.stay.includes(longHumanQuote));
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assessDirection, finishTask, recordDecision } from "../src/core/direction.mjs";
+import { assessDirection, decisionInstructions, finishTask, recordDecision } from "../src/core/direction.mjs";
 import { captureIntent } from "../src/core/mission.mjs";
 import { defaultState } from "../src/core/state.mjs";
 
@@ -148,6 +148,70 @@ test("detects the Excerpt Notebook fork in Chinese", () => {
   assert.ok(assessed.result.reasons.length >= 1);
   assert.match(assessed.result.reasons[0], /当前方案/);
   const decided = recordDecision(assessed.state, "stay");
-  assert.match(decided.result.guidance, /请按原要求继续/);
-  assert.match(decided.result.guidance, /不要采用这个方案/);
+  assert.match(decided.result.guidance, /保持原方向/);
+  assert.match(decided.result.guidance, /摘抄本与普通笔记平级/);
+  assert.ok(decided.result.guidance.length <= 240);
+  assert.doesNotMatch(decided.result.guidance, /请按原要求继续：.*\n不要采用这个方案：/);
+});
+
+test("uses cleaned model steering drafts directly for fork and drift, and keeps explicit note highest priority", () => {
+  const assessed = assessDirection(excerptState(), {
+    direction: "Create a specialized excerpt subsystem with its own navigation and ordering controls.",
+    impact: "high",
+    reversibility: "hard"
+  }, {
+    ...forkAnalysis,
+    status: "drift",
+    stayInstruction: "  Keep the Excerpt Notebook peer-level with existing notes and drop the separate navigation.  ",
+    compareInstruction: "  Pause implementation and compare a peer-level notebook against a separate subsystem on navigation and ordering.  "
+  });
+
+  assert.equal(assessed.state.pendingDecision.instructions.stay, "Keep the Excerpt Notebook peer-level with existing notes and drop the separate navigation.");
+  assert.equal(assessed.state.pendingDecision.instructions.compare, "Pause implementation and compare a peer-level notebook against a separate subsystem on navigation and ordering.");
+
+  const withDraft = recordDecision(structuredClone(assessed.state), "stay", "   ");
+  assert.equal(withDraft.result.guidance, "Keep the Excerpt Notebook peer-level with existing notes and drop the separate navigation.");
+
+  const withCustomNote = recordDecision(structuredClone(assessed.state), "compare", "Compare only storage and migration cost first.");
+  assert.equal(withCustomNote.result.guidance, "Compare only storage and migration cost first.");
+});
+
+test("falls back to concise bilingual instructions for host-assisted mode or invalid drafts without splicing long quotes", () => {
+  const longZhHuman = "摘抄本必须和普通笔记保持平级，不要引入独立导航、独立排序或新的二级菜单，也不要改写现有的阅读入口。".repeat(8);
+  const longZhAgent = "我将创建独立的摘抄子系统，包含单独的侧边栏导航、独立的排序配置表以及全新的路由层级。".repeat(8);
+  const zhFallback = decisionInstructions(
+    {
+      humanDirection: longZhHuman,
+      agentDirection: longZhAgent,
+      reasons: ["当前方案改变了用户明确要求保留的信息架构。"]
+    },
+    { stay: "无", compare: "ok" }
+  );
+  assert.ok(zhFallback.stay.length <= 240);
+  assert.ok(zhFallback.compare.length <= 240);
+  assert.match(zhFallback.stay, /保持原方向/);
+  assert.match(zhFallback.compare, /暂停实现/);
+  assert.ok(!zhFallback.stay.includes(longZhHuman));
+  assert.ok(!zhFallback.compare.includes(longZhAgent));
+
+  const hostState = excerptState();
+  const hostAssessed = assessDirection(hostState, {
+    direction: "Build a separate excerpt subsystem with custom routing, dedicated navigation, and bespoke ordering controls. ".repeat(6),
+    why: "Separating navigation changes the core product model.",
+    impact: "high",
+    reversibility: "hard"
+  }, {
+    source: "host-assisted",
+    status: "fork",
+    score: 0.55,
+    confidence: 0.7,
+    reason: "The host agent identified a consequential choice."
+  });
+
+  const { stay, compare } = hostAssessed.state.pendingDecision.instructions;
+  assert.ok(stay.length <= 240);
+  assert.ok(compare.length <= 240);
+  assert.match(stay, /Stick to my original direction/);
+  assert.match(compare, /Pause implementation and compare/);
+  assert.doesNotMatch(stay, /Follow my original request:.*\nDo not proceed with this approach:/);
 });

@@ -46,15 +46,61 @@ test("configured model returns structured semantic direction analysis", async (t
   assert.equal(result.source, "model");
   assert.equal(authorization, "Bearer secret-test-key");
   assert.equal(requestBody.model, "semantic-test");
-  assert.equal(requestBody.max_tokens, 700);
+  assert.equal(requestBody.max_tokens, 1000);
+  assert.match(requestBody.messages[0].content, /stay_instruction/);
+  assert.match(requestBody.messages[0].content, /compare_instruction/);
   assert.match(requestBody.messages[1].content, /separate navigation/);
   assert.equal(requestBody.thinking, undefined);
+  assert.equal(result.stayInstruction, "");
+  assert.equal(result.compareInstruction, "");
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     requestBody = JSON.parse(options.body);
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ status: "aligned", score: 1, confidence: .9 }) } }] }));
   });
-  await analyzeWithModel({ endpoint: "https://api.deepseek.com", model: "deepseek-v4-flash", timeoutMs: 2000 }, "test-only", {});
+  const aligned = await analyzeWithModel({ endpoint: "https://api.deepseek.com", model: "deepseek-v4-flash", timeoutMs: 2000 }, "test-only", {});
   assert.deepEqual(requestBody.thinking, { type: "disabled" });
+  assert.equal(aligned.stayInstruction, "");
+  assert.equal(aligned.compareInstruction, "");
+});
+
+test("parseJson handles optional, long, and missing steering drafts safely", async (t) => {
+  const longDraft = `  Keep notes peer-level. ${"x".repeat(420)}  `;
+  const responses = [
+    {
+      status: "drift",
+      score: 0.25,
+      confidence: 0.91,
+      impact: "high",
+      human_summary: "Keep notes peer-level.",
+      agent_summary: "Add a separate sidebar.",
+      reason: "Introduces separate navigation.",
+      stay_instruction: longDraft,
+      compare_instruction: "  Pause implementation and compare keeping notes peer-level vs. adding a sidebar.  "
+    },
+    {
+      status: "unknown",
+      score: 0.5,
+      confidence: 0.4,
+      stay_instruction: null,
+      compare_instruction: { nested: "ignored" }
+    }
+  ];
+  let index = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    const payload = responses[index++];
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }));
+  });
+
+  const drift = await analyzeWithModel({ endpoint: "https://example.invalid/v1", model: "draft-test", timeoutMs: 2000 }, "test-only", {});
+  assert.equal(drift.status, "drift");
+  assert.equal(drift.stayInstruction.length, 360);
+  assert.match(drift.stayInstruction, /^Keep notes peer-level\./);
+  assert.equal(drift.compareInstruction, "Pause implementation and compare keeping notes peer-level vs. adding a sidebar.");
+
+  const unknown = await analyzeWithModel({ endpoint: "https://example.invalid/v1", model: "draft-test", timeoutMs: 2000 }, "test-only", {});
+  assert.equal(unknown.status, "unknown");
+  assert.equal(unknown.stayInstruction, "");
+  assert.equal(unknown.compareInstruction, "");
 });
 
 test("checks report actual usage including failures and bound transmitted evidence without a daily cap", async (t) => {
@@ -99,7 +145,9 @@ test("configured model drives the real direction state", async (t) => {
         confidence: 0.95,
         human_summary: "Keep excerpts beside normal notes.",
         agent_summary: "Build a separate excerpt area.",
-        reason: "The proposed hierarchy contradicts the user's explicit constraint."
+        reason: "The proposed hierarchy contradicts the user's explicit constraint.",
+        stay_instruction: "请把摘抄本放在普通笔记同级，不要新建独立导航和排序。",
+        compare_instruction: "请先暂停实现，对比同级方案与独立摘抄区在导航和排序上的差异再让我决定。"
       }) } }]
     }));
   });
@@ -122,4 +170,6 @@ test("configured model drives the real direction state", async (t) => {
   assert.equal(result.analyzer, "model");
   assert.equal(state.pendingDecision.humanDirection, "Keep excerpts beside normal notes.");
   assert.equal(state.pendingDecision.agentDirection, "Build a separate excerpt area.");
+  assert.equal(state.pendingDecision.instructions.stay, "请把摘抄本放在普通笔记同级，不要新建独立导航和排序。");
+  assert.equal(state.pendingDecision.instructions.compare, "请先暂停实现，对比同级方案与独立摘抄区在导航和排序上的差异再让我决定。");
 });
