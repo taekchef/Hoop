@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkDirection, decide, getState, reset, setIntent, setMuted, setStance } from "../src/core/service.mjs";
+import { addRuleForProject, checkDirection, decide, getState, listRules, removeRuleForProject, reset, setIntent, setMuted, setStance } from "../src/core/service.mjs";
 import { parseFlag, hasFlag } from "../src/core/utils.mjs";
 import { doctor, install, uninstall } from "../src/integrations/install.mjs";
 import { runHook } from "../src/hooks.mjs";
@@ -62,7 +62,9 @@ Usage:
   hoop serve [--port 4317]          Start the local server without opening a window
   hoop intent "<your direction>"     Capture a task direction
   hoop check --direction "<path>"    Check an agent direction
-  hoop decide stay|compare|ignore   Resolve the current direction card
+  hoop decide stay|compare|ignore [--note "..."] [--retain-rule]
+                                    Resolve the current direction card
+  hoop rules list|add|remove        Manage cross-session project rules (.hoop/rules.json)
   hoop status [--json]              Show the current state
   hoop stance follow|balance|question
   hoop quiet | hoop unquiet         Mute or unmute the current task
@@ -124,8 +126,36 @@ try {
     print(payload.result);
   } else if (command === "decide") {
     const action = rest[0];
-    const payload = decide(projectDir(), action, parseFlag(rest, "--note", ""));
+    const sessionId = String(parseFlag(rest, "--session", "local") || "local");
+    const payload = decide(projectDir(), action, parseFlag(rest, "--note", ""), sessionId, {
+      decisionId: parseFlag(rest, "--decision-id", undefined),
+      retainRule: hasFlag(rest, "--retain-rule")
+    });
     print(payload.result);
+  } else if (command === "rules") {
+    const subcommand = rest[0] || "list";
+    const subRest = rest.slice(1);
+    const positional = [];
+    for (let i = 0; i < subRest.length; i++) {
+      if (subRest[i] === "--project") { i++; continue; }
+      if (subRest[i].startsWith("--")) continue;
+      positional.push(subRest[i]);
+    }
+    if (subcommand === "list") {
+      print({ rules: listRules(projectDir()) });
+    } else if (subcommand === "add") {
+      const text = positional.join(" ").trim();
+      if (!text) throw new Error("Provide the rule text after `hoop rules add`.");
+      print(addRuleForProject(projectDir(), text, "cli"));
+    } else if (subcommand === "remove") {
+      const id = positional[0];
+      if (!id) throw new Error("Provide the rule ID after `hoop rules remove`.");
+      const removed = removeRuleForProject(projectDir(), id);
+      if (!removed.ok) throw new Error(`Rule not found: ${id}`);
+      print(removed);
+    } else {
+      throw new Error(`Unknown rules subcommand: ${subcommand}. Use list, add, or remove.`);
+    }
   } else if (command === "status") {
     const state = getState(projectDir());
     if (hasFlag(rest, "--json")) print(state);

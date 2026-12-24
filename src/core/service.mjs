@@ -1,13 +1,20 @@
 import { EventEmitter } from "node:events";
 import { analyzeDirection, getAnalyzerConfig, loadAnalyzerSettings, saveAnalyzerConfig, testAnalyzer } from "./analyzer.mjs";
+import { captureGitBaselineSync, collectGitSummary } from "./git.mjs";
 import { captureIntent } from "./mission.mjs";
 import { assessDirection, finishTask, recordDecision } from "./direction.mjs";
-import { addTimeline } from "./state.mjs";
-import { makeId } from "./utils.mjs";
+import { addProjectRule, addProjectRuleAsync, loadProjectRules, removeProjectRule, removeProjectRuleAsync } from "./rules.mjs";
+import { addChangedPaths, addTimeline, addToolAction } from "./state.mjs";
+import { makeId, nowIso } from "./utils.mjs";
 import { loadState, resetState, resolveProjectDir, updateState } from "./storage.mjs";
 
 export const events = new EventEmitter();
 events.setMaxListeners(100);
+
+function withProjectRules(root, state) {
+  state.memory = { ...(state.memory || {}), rules: loadProjectRules(root) };
+  return state;
+}
 
 function publish(state) {
   events.emit("state", state);
@@ -15,28 +22,60 @@ function publish(state) {
 }
 
 export function getState(projectDir, sessionId = "local") {
-  return loadState(resolveProjectDir(projectDir), sessionId);
+  const root = resolveProjectDir(projectDir);
+  return withProjectRules(root, loadState(root, sessionId));
 }
 
 export function setIntent(projectDir, prompt, options = {}) {
   const root = resolveProjectDir(projectDir);
   const sessionId = options.sessionId || "local";
-  const state = updateState(root, (current) => captureIntent(current, prompt, options.source || "user", options), sessionId);
-  return publish(state);
+  const state = updateState(root, (current) => {
+    const isNew = options.newTask === true || !current.mission.raw;
+    captureIntent(current, prompt, options.source || "user", options);
+    if (isNew) {
+      current.observation.gitBaseline = captureGitBaselineSync(root);
+    }
+    return current;
+  }, sessionId);
+  return publish(withProjectRules(root, state));
+}
+
+export function recordToolAction(projectDir, action, sessionId = "local") {
+  const root = resolveProjectDir(projectDir);
+  const state = updateState(root, (current) => {
+    addToolAction(current, action);
+    if (action && !action.readOnly && Array.isArray(action.paths) && action.paths.length) {
+      addChangedPaths(current, action.paths);
+    }
+    current.observation.lastEventAt = action?.at || nowIso();
+    current.observation.activity = "running";
+    current.observation.sleeping = false;
+    return current;
+  }, sessionId);
+  return publish(withProjectRules(root, state));
 }
 
 export async function checkDirection(projectDir, proposal, sessionId = "local") {
   const root = resolveProjectDir(projectDir);
   if (proposal.signal?.aborted) return { state: getState(root, sessionId), result: { status: "unknown", error: "检查已取消。" } };
-  const snapshot = publish(updateState(root, (state) => {
+  const snapshot = publish(withProjectRules(root, updateState(root, (state) => {
     state.observation.requestId = makeId("check");
     state.observation.checkingUntil = Date.now() + loadAnalyzerSettings(root).timeoutMs;
     if (!state.pendingDecision) state.status = "listening";
     return state;
-  }, sessionId));
+  }, sessionId)));
+  const gitDiff = proposal.gitDiff !== undefined
+    ? proposal.gitDiff
+    : await collectGitSummary(root, snapshot.observation.gitBaseline);
+  const enrichedProposal = {
+    ...proposal,
+    toolActions: proposal.toolActions !== undefined ? proposal.toolActions : snapshot.observation.toolActions,
+    changedPaths: proposal.changedPaths !== undefined ? proposal.changedPaths : snapshot.observation.changedPaths,
+    ...(gitDiff ? { gitDiff } : {})
+  };
   let analysis;
   try {
-    analysis = await analyzeDirection(root, snapshot, proposal);
+    analysis = await analyzeDirection(root, snapshot, enrichedProposal);
   } catch (error) {
     analysis = {
       source: "model-error",
@@ -48,7 +87,7 @@ export async function checkDirection(projectDir, proposal, sessionId = "local") 
     };
   }
   let result;
-  const state = updateState(root, (current) => {
+  const state = withProjectRules(root, updateState(root, (current) => {
     const ownsRequest = current.observation.requestId === snapshot.observation.requestId;
     if (ownsRequest) current.observation.checkingUntil = 0;
     if (proposal.signal?.aborted || current.muted || current.mission.raw !== snapshot.mission.raw || current.mission.updatedAt !== snapshot.mission.updatedAt || current.lastDecision?.id !== snapshot.lastDecision?.id || current.observation.checkedId !== snapshot.observation.checkedId || !ownsRequest) {
@@ -59,7 +98,7 @@ export async function checkDirection(projectDir, proposal, sessionId = "local") 
     result = assessed.result;
     if (analysis.error) result.error = analysis.error;
     return assessed.state;
-  }, sessionId);
+  }, sessionId));
   publish(state);
   return { state, result };
 }
@@ -79,30 +118,63 @@ export function verifyAnalyzer(projectDir, input) {
 export function decide(projectDir, action, note = "", sessionId = "local", options = {}) {
   const root = resolveProjectDir(projectDir);
   let result;
+  let retainedText = "";
   const state = updateState(root, (current) => {
+    const pendingHumanDirection = current.pendingDecision?.humanDirection || "";
     const decided = recordDecision(current, action, note, options);
     result = decided.result;
+    if (result.ok && String(action || "").toLowerCase() === "stay" && options.retainRule === true) {
+      retainedText = note || pendingHumanDirection;
+    }
     return decided.state;
   }, sessionId);
-  publish(state);
-  return { state, result };
+  if (retainedText) {
+    addProjectRule(root, retainedText, "human-decision");
+  }
+  const hydrated = withProjectRules(root, state);
+  publish(hydrated);
+  return { state: hydrated, result };
+}
+
+export function listRules(projectDir) {
+  return loadProjectRules(resolveProjectDir(projectDir));
+}
+
+export function addRuleForProject(projectDir, text, source = "human") {
+  return addProjectRule(resolveProjectDir(projectDir), text, source);
+}
+
+export function addRuleForProjectAsync(projectDir, text, source = "human") {
+  return addProjectRuleAsync(resolveProjectDir(projectDir), text, source);
+}
+
+export function removeRuleForProject(projectDir, id) {
+  return removeProjectRule(resolveProjectDir(projectDir), id);
+}
+
+export function removeRuleForProjectAsync(projectDir, id) {
+  return removeProjectRuleAsync(resolveProjectDir(projectDir), id);
 }
 
 export function markDelivered(projectDir, sessionId, responseId) {
-  return publish(updateState(projectDir, (state) => {
+  const root = resolveProjectDir(projectDir);
+  return publish(withProjectRules(root, updateState(root, (state) => {
     if (state.lastDecision?.id === responseId) state.lastDecision.delivery = "received";
     return state;
-  }, sessionId));
+  }, sessionId)));
 }
 
-export function finish(projectDir, summary = "", sessionId = "local") {
+export function finish(projectDir, summary = "", sessionId = "local", options = {}) {
   const root = resolveProjectDir(projectDir);
   let result;
-  const state = updateState(root, (current) => {
+  const state = withProjectRules(root, updateState(root, (current) => {
+    if (Array.isArray(options.changedPaths) && options.changedPaths.length) {
+      addChangedPaths(current, options.changedPaths);
+    }
     const finished = finishTask(current, summary);
     result = finished.result;
     return finished.state;
-  }, sessionId);
+  }, sessionId));
   publish(state);
   return { state, result };
 }

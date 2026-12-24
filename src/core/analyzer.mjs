@@ -3,7 +3,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { cleanText } from "./utils.mjs";
+import { cleanText, redactSecrets } from "./utils.mjs";
+import { loadProjectRules } from "./rules.mjs";
 import { usageReport, recordModelUsage, startModelRequest } from "./usage.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -111,6 +112,7 @@ function parseJson(text) {
     reason: cleanText(parsed.reason || "", 400),
     humanQuote: cleanText(parsed.human_quote, 800),
     agentQuote: cleanText(parsed.agent_quote, 800),
+    evidenceRef: cleanText(parsed.evidence_ref || "", 240),
     impact: parsed.impact
   };
 }
@@ -149,7 +151,8 @@ export async function analyzeWithModel(config, apiKey, input) {
             "Exploration is not commitment. Stay silent on routine changes; use unknown when evidence is insufficient.",
             'Return ONE FLAT JSON object with these top-level fields: {"status":"aligned","score":0.95,"confidence":0.95,"impact":"low","human_summary":"","agent_summary":"","reason":"","human_quote":"","agent_quote":""}. No nested objects. Do not return an observed_evidence field.',
             "status must be aligned|fork|drift|unknown; score and confidence are 0..1, where score 1 is aligned. impact must be low|medium|high.",
-            "When the INPUT contains observed_evidence, fill the TOP-LEVEL human_quote and agent_quote with exact text copied from the respective human and assistant evidence. Infer impact from these quotes; only raise fork/drift for a high-impact conflict grounded in them. Use unknown if evidence is insufficient. File names or tool names alone cannot prove intent or a conflict. Exploration, quoting a rejected idea, and describing a bug are not commitment.",
+            "When the INPUT contains observed_evidence, entries have a kind: message (human/assistant text), tool_action (redacted tool metadata with toolName, paths, readOnly, text), or git_diff (working-tree summary with paths, stat, manifestDiff, text).",
+            "Fill TOP-LEVEL human_quote with exact text copied from a human message entry, and fill agent_quote with exact text copied from an assistant message entry OR an exact changed file path, diff snippet, summary, or entry id from a non-read-only tool_action or git_diff entry. Infer impact from this evidence; only raise fork/drift for a high-impact conflict grounded in it. Use unknown if evidence is insufficient. Read-only exploration tools (readOnly: true) or file names alone cannot prove intent or a conflict without a contradicting human intent or constraint. Exploration, quoting a rejected idea, and describing a bug are not commitment.",
             "Use the user's language. Keep each summary under 22 words and reason under 32 words.",
             "Example conflict: human says keep notes peer-level; agent proposes separate navigation -> fork, score 0.35.",
             "Example alignment: human asks for a small reversible fix; agent reuses the current component -> aligned, score 0.94."
@@ -188,11 +191,126 @@ async function meteredAnalysis(projectDir, config, apiKey, input) {
   }
 }
 
-export function compactEvidence(evidence = []) {
-  const human = evidence.filter((e) => e.role === "human");
-  const assistant = evidence.filter((e) => e.role === "assistant");
-  const selected = [...new Set([human[0], ...human.slice(-2), ...assistant.slice(-2)].filter(Boolean))];
-  return selected.map(({ id, role, text, at }) => ({ id, role, text: cleanText(text, role === "human" ? 900 : 1500), at }));
+const MAX_EVIDENCE_CHARS = 5700;
+
+function formatToolActionEvidence(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const toolName = cleanText(redactSecrets(entry.toolName || entry.name || "tool"), 80);
+  const paths = (Array.isArray(entry.paths) ? entry.paths : [])
+    .map((p) => cleanText(redactSecrets(p), 200))
+    .filter(Boolean)
+    .slice(0, 6);
+  const baseText = entry.text || entry.summary || [toolName, paths.join(", ")].filter(Boolean).join(" ");
+  const text = cleanText(redactSecrets(baseText), 180);
+  if (!text) return null;
+  return {
+    id: cleanText(entry.id || "", 64),
+    kind: "tool_action",
+    toolName,
+    paths,
+    readOnly: Boolean(entry.readOnly),
+    text,
+    at: entry.at
+  };
+}
+
+function formatGitDiffEvidence(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const paths = (Array.isArray(entry.paths) ? entry.paths : [])
+    .map((p) => cleanText(redactSecrets(p), 200))
+    .filter(Boolean)
+    .slice(0, 15);
+  const stat = cleanText(redactSecrets(entry.stat || ""), 320);
+  const manifestDiff = cleanText(redactSecrets(entry.manifestDiff || ""), 400);
+  const fallback = [paths.length ? `Changed files: ${paths.join(", ")}` : "", stat, manifestDiff].filter(Boolean).join(" ; ");
+  const text = cleanText(redactSecrets(entry.text || fallback), 600);
+  if (!text && !paths.length) return null;
+  return {
+    id: cleanText(entry.id || "", 64),
+    kind: "git_diff",
+    paths,
+    stat,
+    manifestDiff,
+    text,
+    at: entry.at
+  };
+}
+
+function enforceEvidenceCeiling(entries, ceiling = MAX_EVIDENCE_CHARS) {
+  let total = entries.reduce((sum, item) => sum + item.text.length, 0);
+  if (total <= ceiling) return entries;
+  // Trim longest message entries first, then tool/git entries if still over budget.
+  const order = [
+    ...entries.filter((e) => e.kind === "message" && e.role === "assistant"),
+    ...entries.filter((e) => e.kind === "message" && e.role === "human"),
+    ...entries.filter((e) => e.kind === "tool_action"),
+    ...entries.filter((e) => e.kind === "git_diff")
+  ];
+  for (const item of order) {
+    if (total <= ceiling) break;
+    const excess = total - ceiling;
+    const minKeep = item.kind === "message" ? 200 : 80;
+    const reducible = Math.max(0, item.text.length - minKeep);
+    const cut = Math.min(reducible, excess);
+    if (cut > 0) {
+      item.text = item.text.slice(0, item.text.length - cut);
+      total -= cut;
+    }
+  }
+  while (total > ceiling && entries.length > 0) {
+    const longest = entries.reduce((a, b) => (b.text.length > a.text.length ? b : a), entries[0]);
+    if (longest.text.length === 0) break;
+    const cut = Math.min(longest.text.length, total - ceiling);
+    longest.text = longest.text.slice(0, longest.text.length - cut);
+    total -= cut;
+  }
+  return entries;
+}
+
+export function compactEvidence(evidence = [], extras = {}) {
+  const list = Array.isArray(evidence) ? evidence : [];
+  const messages = list.filter((e) => !e?.kind || e.kind === "message");
+  const human = messages.filter((e) => e.role === "human");
+  const assistant = messages.filter((e) => e.role === "assistant");
+  const selectedMessages = [...new Set([human[0], ...human.slice(-2), ...assistant.slice(-2)].filter(Boolean))]
+    .map(({ id, role, text, at }) => ({
+      id,
+      kind: "message",
+      role,
+      text: cleanText(redactSecrets(text), role === "human" ? 900 : 1500),
+      at
+    }));
+
+  const rawTools = [
+    ...list.filter((e) => e?.kind === "tool_action"),
+    ...(Array.isArray(extras?.toolActions) ? extras.toolActions : [])
+  ];
+  const mutatingTools = rawTools.filter((e) => !e.readOnly).slice(-4);
+  const recentTools = rawTools.slice(-6);
+  const selectedTools = [...new Set([...mutatingTools, ...recentTools])]
+    .slice(-6)
+    .map(formatToolActionEvidence)
+    .filter(Boolean);
+
+  const rawGit = extras?.gitDiff || list.filter((e) => e?.kind === "git_diff").at(-1) || null;
+  const formattedGit = rawGit ? formatGitDiffEvidence(rawGit) : null;
+
+  const combined = [
+    ...selectedMessages,
+    ...selectedTools,
+    ...(formattedGit ? [formattedGit] : [])
+  ];
+  return enforceEvidenceCeiling(combined, MAX_EVIDENCE_CHARS);
+}
+
+function matchesStructuredClaim(entry, quote, ref) {
+  if (!entry) return false;
+  if (ref && entry.id && entry.id === ref) return true;
+  if (!quote || quote.length < 2) return false;
+  if (entry.id && quote === entry.id) return true;
+  if (entry.text && entry.text.includes(quote)) return true;
+  if (Array.isArray(entry.paths) && entry.paths.some((p) => p && (quote === p || quote.includes(p)))) return true;
+  return false;
 }
 
 export async function analyzeDirection(projectDir, state, proposal) {
@@ -200,10 +318,15 @@ export async function analyzeDirection(projectDir, state, proposal) {
   if (proposal.observed && config.mode !== "model") return { source: "unconfigured", status: "unknown", error: "尚未连接观察模型；已读取任务，尚未进行语义检查。" };
   if (config.mode !== "model") return hostAssistedAnalysis(proposal);
   const apiKey = await readApiKey(projectDir);
-  const evidence = compactEvidence(proposal.evidence);
+  const evidence = compactEvidence(proposal.evidence, {
+    toolActions: proposal.toolActions,
+    gitDiff: proposal.gitDiff
+  });
+  const sharedRules = loadProjectRules(projectDir);
+  const activeRules = sharedRules.length ? sharedRules : (state.memory?.rules || []);
   const result = await meteredAnalysis(projectDir, { ...config, signal: proposal.signal }, apiKey, {
     ...(!proposal.observed ? { human_direction: cleanText(state.mission.raw, 2200), explicit_constraints: state.mission.constraints } : {}),
-    retained_human_rules: state.memory.rules.slice(-6).map((rule) => rule.text),
+    retained_human_rules: activeRules.slice(-6).map((rule) => rule.text),
     reminder_style: state.stance,
     // The independent observer judges impact from evidence, never from invented host defaults.
     ...(proposal.observed ? { observed_evidence: evidence } : {
@@ -215,13 +338,15 @@ export async function analyzeDirection(projectDir, state, proposal) {
     })
   });
   if (proposal.observed && ["fork", "drift"].includes(result.status)) {
-    const human = evidence.find((e) => e.role === "human" && result.humanQuote && e.text.includes(result.humanQuote));
-    const assistant = evidence.find((e) => e.role === "assistant" && result.agentQuote && e.text.includes(result.agentQuote));
-    if (!human || !assistant) return { source: "model", status: "unknown", error: "模型未提供能在任务中核对的原话，未发出提醒。" };
+    const human = evidence.find((e) => e.kind === "message" && e.role === "human" && result.humanQuote && e.text.includes(result.humanQuote));
+    const assistant = evidence.find((e) => e.kind === "message" && e.role === "assistant" && result.agentQuote && e.text.includes(result.agentQuote))
+      || evidence.find((e) => e.kind === "git_diff" && matchesStructuredClaim(e, result.agentQuote, result.evidenceRef))
+      || evidence.find((e) => e.kind === "tool_action" && !e.readOnly && matchesStructuredClaim(e, result.agentQuote, result.evidenceRef));
+    if (!human || !assistant) return { source: "model", status: "unknown", error: "模型未提供能在任务中核对的原话或变更证据，未发出提醒。" };
     if (result.confidence < 0.8 || result.impact !== "high") return { ...result, status: "unknown", error: "证据不足以发出方向提醒。" };
     result.humanSummary = result.humanQuote;
-    result.agentSummary = result.agentQuote;
-    result.evidence = [{ ...human, text: result.humanQuote }, { ...assistant, text: result.agentQuote }];
+    result.agentSummary = result.agentQuote || result.evidenceRef || assistant.text;
+    result.evidence = [{ ...human, text: result.humanQuote }, { ...assistant, text: result.agentSummary }];
   }
   return result;
 }

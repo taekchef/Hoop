@@ -14,6 +14,7 @@ let lastAttention = "";
 let lastNativeHeight = 0;
 let previousReceipt;
 let sessions = [];
+let rules = [];
 let modelStartsObserver = false;
 let changingProject = false;
 const panelHistory = [];
@@ -21,8 +22,13 @@ const changingSessions = new Set();
 const hostName = (host) => ({ codex: "Codex", claude: "Claude Code" }[host] || "编程助手");
 const text = (id, value) => { $(id).textContent = value || ""; };
 
-async function api(url, body) {
-  const response = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", ...(system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}) }, body: JSON.stringify(body) });
+async function api(url, body, method) {
+  const httpMethod = method || (body === undefined ? "GET" : "POST");
+  const headers = {
+    ...(system && httpMethod !== "GET" ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}),
+    ...(body !== undefined ? { "Content-Type": "application/json" } : {})
+  };
+  const response = await fetch(url, httpMethod === "GET" ? {} : { method: httpMethod, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "操作未完成，请重试。");
   return payload;
@@ -96,7 +102,7 @@ function render() {
     text("humanDirection", pending.humanDirection);
     text("agentDirection", pending.agentDirection);
     text("difference", pending.reasons?.[0] || pending.why);
-    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; }
+    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; $("retainRuleToggle").checked = false; }
   }
   const receipt = status.receipt;
   if (receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) expanded = false;
@@ -126,6 +132,7 @@ function renderSystem() {
   $("startObserver").disabled = !system.observer.available;
   if (!system.observer.available) text("startObserver", "未找到本机 Codex 任务目录");
   text("analyzerSummary", config?.mode === "model" ? config.model + (config.hasApiKey ? "" : " · 缺少密钥") : "尚未连接");
+  text("rulesSummary", system.rulesCount ? `已保存 ${system.rulesCount} 条规则` : "暂无保存的规则");
   text("usageSummary", system.usage?.available === false ? "用量统计不可用" : `今日检查 ${system.usage?.requests || 0} 次`);
   renderUsage();
   render();
@@ -140,6 +147,7 @@ async function loadSystem() {
   }
   system = next; renderSystem();
   if (activePanel === "sessionsPanel") await loadSessions();
+  if (activePanel === "rulesPanel") await loadRules();
 }
 async function openModel(start = false) {
   if (system.project.needsSelection) { await openProject(); return; }
@@ -186,7 +194,8 @@ async function toggleObserver(enabled) {
 }
 function prepareDecision(action) {
   if (busy || !state.pendingDecision) return;
-  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
+  const retainRule = action === "stay" && Boolean($("retainRuleToggle")?.checked);
+  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, retainRule, manual: action !== "ignore" && state.observation.source === "codex-local" });
 }
 async function copyGuidance(value) {
   try {
@@ -200,8 +209,12 @@ async function submitDecision(target) {
   if (busy) return;
   busy = true; render();
   try {
-    const payload = await api("/api/decision", { action: target.action, session_id: target.session, decision_id: target.decision });
+    const body = { action: target.action, session_id: target.session, decision_id: target.decision };
+    if (target.action === "stay" && target.retainRule === true) body.retain_rule = true;
+    const payload = await api("/api/decision", body);
     state = payload.state;
+    if ($("retainRuleToggle")) $("retainRuleToggle").checked = false;
+    if (target.retainRule) void loadSystem().catch(() => {});
     if (target.manual) await copyGuidance(payload.result.guidance);
     expanded = target.action !== "ignore" && state.lastDecision?.delivery !== "received"; panel(); render();
   } catch (e) { toast(e.message); }
@@ -325,6 +338,89 @@ $("sessionsButton").onclick = $("tasksEntry").onclick = async () => {
 };
 $("sessionSearch").oninput = renderSessions;
 $("followTasks").onclick = () => void selectSession("");
+function renderRules() {
+  text("rulesScope", `${system.project.name} · 跨会话生效的项目规则，仅在你主动保存时写入 .hoop/rules.json。`);
+  const list = $("rulesList");
+  list.replaceChildren();
+  if (!rules.length) {
+    const empty = document.createElement("p");
+    empty.className = "field-note";
+    empty.textContent = "暂无已保存的项目规则。可在提醒卡片勾选保存，或在此手动添加。";
+    list.append(empty);
+    sizeNative();
+    return;
+  }
+  for (const item of rules) {
+    const row = document.createElement("div");
+    row.className = "rule-item";
+    const info = document.createElement("div");
+    info.className = "rule-content";
+    const body = document.createElement("strong");
+    body.textContent = item.text;
+    const meta = document.createElement("small");
+    const sourceLabel = ({ "human-decision": "提醒保留", ui: "手动添加", cli: "命令行", "legacy-session": "旧会话迁移" })[item.source] || item.source || "项目规则";
+    meta.textContent = [sourceLabel, relativeTime(item.createdAt)].filter(Boolean).join(" · ");
+    info.append(body, meta);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "text-button rule-delete";
+    del.textContent = "删除";
+    del.setAttribute("aria-label", `删除规则：${item.text}`);
+    del.onclick = () => void deleteRule(item.id, del);
+    row.append(info, del);
+    list.append(row);
+  }
+  sizeNative();
+}
+async function loadRules() {
+  const project = system.project.path;
+  const result = await api("/api/rules");
+  if (project !== system.project.path) return;
+  rules = Array.isArray(result.rules) ? result.rules : [];
+  system.rulesCount = rules.length;
+  text("rulesSummary", rules.length ? `已保存 ${rules.length} 条规则` : "暂无保存的规则");
+  renderRules();
+}
+async function deleteRule(id, button) {
+  if (button) button.disabled = true;
+  text("ruleError", "");
+  try {
+    const result = await api(`/api/rules/${encodeURIComponent(id)}`, undefined, "DELETE");
+    rules = Array.isArray(result.rules) ? result.rules : rules.filter((r) => r.id !== id);
+    system.rulesCount = rules.length;
+    text("rulesSummary", rules.length ? `已保存 ${rules.length} 条规则` : "暂无保存的规则");
+    renderRules();
+    toast("已删除项目规则。");
+  } catch (e) {
+    text("ruleError", e.message);
+    if (button) button.disabled = false;
+  }
+}
+$("rulesEntry").onclick = async () => {
+  text("ruleError", "");
+  $("ruleInput").value = "";
+  try { await loadRules(); panel("rulesPanel"); } catch (e) { toast(e.message); }
+};
+$("ruleForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const value = $("ruleInput").value.trim();
+  if (!value) return;
+  text("ruleError", "");
+  $("addRuleButton").disabled = true;
+  try {
+    const result = await api("/api/rules", { text: value, source: "ui" });
+    rules = Array.isArray(result.rules) ? result.rules : rules;
+    system.rulesCount = rules.length;
+    text("rulesSummary", rules.length ? `已保存 ${rules.length} 条规则` : "暂无保存的规则");
+    $("ruleInput").value = "";
+    renderRules();
+    toast(result.added === false ? "这条规则已存在。" : "已保存为项目规则。");
+  } catch (e) {
+    text("ruleError", e.message);
+  } finally {
+    $("addRuleButton").disabled = false;
+  }
+};
 document.addEventListener("keydown", (event) => {
   if (busy && activePanel === "analyzerPanel" && event.key === "Escape") { event.preventDefault(); return; }
   if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); }
