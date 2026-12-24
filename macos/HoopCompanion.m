@@ -155,17 +155,36 @@
   self.webView.wantsLayer = YES;
   self.webView.layer.backgroundColor = NSColor.clearColor.CGColor;
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
-  glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
-  glassView.style = NSGlassEffectViewStyleRegular;
-  self.webView.frame = glassView.bounds;
-  glassView.contentView = self.webView;
-  [rootView addSubview:glassView];
+  NSView *containerView = nil;
+#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0
+  if (@available(macOS 26.0, *)) {
+    NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
+    glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    glassView.cornerRadius = 20;
+    glassView.style = NSGlassEffectViewStyleRegular;
+    self.webView.frame = glassView.bounds;
+    glassView.contentView = self.webView;
+    containerView = glassView;
+  }
+#endif
+  if (!containerView) {
+    NSVisualEffectView *effectView = [[NSVisualEffectView alloc] initWithFrame:glassFrame];
+    effectView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    effectView.material = NSVisualEffectMaterialHUDWindow;
+    effectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    effectView.state = NSVisualEffectStateActive;
+    effectView.wantsLayer = YES;
+    effectView.layer.cornerRadius = 20;
+    effectView.layer.masksToBounds = YES;
+    self.webView.frame = effectView.bounds;
+    [effectView addSubview:self.webView];
+    containerView = effectView;
+  }
+  [rootView addSubview:containerView];
   HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
     NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
   dragView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:glassView];
+  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:containerView];
   self.window.contentView = rootView;
 
   [self showLoadingState];
