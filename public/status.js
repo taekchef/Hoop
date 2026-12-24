@@ -11,9 +11,14 @@ export function companionStatus(state, system, config, connected, now = Date.now
     : view("dormant", "开始设置", "尚未开始观察");
   if (!hasTask) return view("dormant", "等待任务", "等待 Codex 任务", "在此项目中向 Codex 发送一条消息，任务会自动出现在这里。");
   if (state.muted) return view("paused", "此任务已暂停", "此任务已暂停观察", independent ? "不再读取新回复或调用模型；可在观察任务中重新开启。" : "这项任务不再弹出提醒。");
-  if (state.pendingDecision) return view(state.pendingDecision.kind === "drift" ? "drift" : "fork", "有一处方向差异", "有一处需要你决定", independent ? "来自任务中的公开回复" : "由助手提交的方案");
+  if (state.pendingDecision) return view(state.pendingDecision.kind === "drift" ? "drift" : "fork", "有一处方向差异", "有一处需要你决定", system.demo?.active ? "离线演示示例" : independent ? "来自任务中的公开回复" : "由助手提交的方案");
   // A receipt is current only until another check or user message changes the task.
   if (receipt) {
+    if (system.demo?.active) {
+      return receipt.action === "ignore"
+        ? view("resolved", "已忽略演示提醒", "已忽略这条演示提醒", "已结算本次演示决定，可继续体验下一步场景。")
+        : view("resolved", "已生成纠正内容", "已生成纠正内容", "可复制纠正文字，或点击“下一步场景”继续体验。");
+    }
     const delivery = receipt.delivery;
     if (delivery === "manual") return view("awaiting", "纠正内容待粘贴", "纠正内容待粘贴", "粘贴到原 Codex 任务后才会生效。");
     if (delivery === "pending") return view("awaiting", "等待原任务读取", "等待原任务读取", "纠正内容已保存，尚未确认送达。");
@@ -27,6 +32,6 @@ export function companionStatus(state, system, config, connected, now = Date.now
   if (state.status === "unknown") return view("unknown", "检查未完成", "这次检查未完成", state.observation.error || "现有证据不足，未作方向判断。");
   if (state.observation.sleeping && state.status === "aligned" && state.alignment.score != null) return view("aligned", "本轮未发现冲突", "本轮未发现明确冲突", "已检查收到的公开回复。下一轮开始后继续检查。");
   if (state.observation.sleeping || state.status === "resolved") return view("dormant", "等待新回复", "这一轮已结束", "收到新回复后继续观察。");
-  if (state.status === "aligned" && state.alignment.score != null) return view("aligned", "暂未发现冲突", "暂未发现明确冲突", independent ? "只根据已收到的公开回复判断。" : "根据助手提交的方案检查。");
+  if (state.status === "aligned" && state.alignment.score != null) return view("aligned", "暂未发现冲突", "暂未发现明确冲突", system.demo?.active ? "离线演示示例 · 当前方案与用户要求一致。点击“下一步场景”查看方向分叉。" : independent ? "只根据已收到的公开回复判断。" : "根据助手提交的方案检查。");
   return view("dormant", "等待下一次检查", "等待下一次检查", "尚未作出新的方向判断。");
 }

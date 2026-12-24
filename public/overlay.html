@@ -39,8 +39,13 @@
         <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
         <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
         <button class="primary wide" id="startObserver">连接模型并开始</button>
+        <button class="secondary wide demo-entry" id="startDemo" hidden>体验离线演示</button>
       </section>
       <section id="taskView" hidden>
+        <div class="demo-banner" id="demoBanner" hidden>
+          <span class="demo-meta"><strong class="demo-badge">离线演示</strong><span id="demoProgress"></span></span>
+          <span class="demo-controls"><button class="text-button" id="nextDemoStep">下一步场景</button><button class="text-button" id="exitDemo">退出演示</button></span>
+        </div>
         <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
         <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
         <p class="status-detail" id="statusDetail" role="status"></p>

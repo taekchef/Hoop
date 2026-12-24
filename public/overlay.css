@@ -71,6 +71,13 @@ h1 { font-size: 25px; letter-spacing: -.7px; line-height: 1.5; font-weight: 600;
 .secondary { background: var(--soft); }
 .secondary:hover { background: color-mix(in srgb, var(--soft), var(--text) 5%); }
 .wide { width: 100%; }
+.demo-entry { margin-top: 10px; }
+.demo-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; margin: -6px 0 18px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); font-size: 11px; }
+.demo-meta { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); }
+.demo-badge { color: var(--accent); font-weight: 600; font-size: 11px; }
+.demo-controls { display: inline-flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.demo-controls .text-button { color: var(--text); }
+.demo-controls #exitDemo { color: var(--muted); }
 .text-button { color: var(--muted); padding: 6px 4px; margin: -6px -4px; border-radius: 5px; font-size: 11px; line-height: 1.5; }
 .text-button:hover { color: var(--text); }
 .section-label, .task-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
