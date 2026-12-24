@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="avionics-dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
-  <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#171A1E" />
+  <meta name="description" content="Hoop 航空姿态仪与机械罗盘游标刻度微模块 — 对照你的要求和编程助手的公开回复，在明确分歧出现时提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
@@ -13,95 +13,305 @@
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
-      <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
-          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
-          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
-        </svg>
-        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
+  <main class="companion titanium-bezel" id="companion" data-view="idle" data-state="aligned" data-compact="true" aria-label="Hoop 航向遥测仪">
+    <div class="knurled-grip knurled-left" aria-hidden="true"></div>
+    <div class="knurled-grip knurled-right" aria-hidden="true"></div>
+
+    <!-- 1 / 2 / 5. COMPACT AVIONICS STRIP (IDLE 228x38, SETUP 276x40, RESOLVED 228x38) -->
+    <section class="compact-strip" id="compactStrip" aria-label="航向状态条">
+      <!-- IDLE & RESOLVED & LIVE COMPACT STATUS -->
+      <button class="sapphire-viewport compact-status-btn" id="compactStatusBtn" type="button" aria-expanded="false" aria-controls="panelShell">
+        <span class="compact-vernier-wrap" aria-hidden="true">
+          <span class="lock-dot" id="compactLockDot" hidden></span>
+          <svg class="vernier-svg compact-vernier" id="compactVernier" viewBox="0 0 82 22" width="82" height="22">
+            <!-- White lubber line triangle at center x=41 -->
+            <polygon class="lubber-tri" points="41,2 38,6 44,6" />
+            <!-- Scale numbers -->
+            <text class="tick-num" x="12" y="13" text-anchor="middle">355</text>
+            <text class="tick-num tick-zero" x="41" y="13" text-anchor="middle">0°</text>
+            <text class="tick-num" x="70" y="13" text-anchor="middle">005</text>
+            <!-- Fine 1px horizontal vernier ticks -->
+            <line class="tick-base" x1="4" y1="20" x2="78" y2="20" />
+            <g class="tick-marks" id="compactTickMarks">
+              <line x1="6" y1="17" x2="6" y2="20" />
+              <line x1="12" y1="15.5" x2="12" y2="20" />
+              <line x1="18" y1="17.5" x2="18" y2="20" />
+              <line x1="24" y1="17.5" x2="24" y2="20" />
+              <line x1="30" y1="16.5" x2="30" y2="20" />
+              <line x1="35.5" y1="17.5" x2="35.5" y2="20" />
+              <line class="tick-major" x1="41" y1="15" x2="41" y2="20" />
+              <line x1="46.5" y1="17.5" x2="46.5" y2="20" />
+              <line x1="52" y1="16.5" x2="52" y2="20" />
+              <line x1="58" y1="17.5" x2="58" y2="20" />
+              <line x1="64" y1="17.5" x2="64" y2="20" />
+              <line x1="70" y1="15.5" x2="70" y2="20" />
+              <line x1="76" y1="17" x2="76" y2="20" />
+            </g>
+            <!-- Dynamic cursor marker -->
+            <line class="vernier-cursor" id="compactCursor" x1="41" y1="14" x2="41" y2="21" />
+          </svg>
+        </span>
+        <span class="hairline-v" aria-hidden="true"></span>
+        <span class="compact-readout" id="compactReadout">
+          <span class="compact-label" id="compactLabel">轨道正常</span>
+          <span class="compact-sep" id="compactSep" aria-hidden="true">·</span>
+          <span class="compact-deg tabular-nums" id="compactDeg">000°</span>
+        </span>
       </button>
-      <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
-        <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-      </button>
-    </header>
-    <div id="mainView" class="main-view" hidden>
-      <section id="setupView" hidden>
-        <h1>连接 Codex</h1>
-        <p class="intro">选择项目，连接一个用于检查的模型。</p>
-        <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
-        <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
-        <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
-        <button class="primary wide" id="startObserver">连接模型并开始</button>
-      </section>
-      <section id="taskView" hidden>
-        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
-        <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
-        <p class="status-detail" id="statusDetail" role="status"></p>
-        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
-        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
-        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
-        <div id="directionCard" class="direction-card" hidden>
-          <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+
+      <!-- SETUP COMPACT BAR (276x40) -->
+      <div class="sapphire-viewport setup-strip" id="setupStrip" hidden>
+        <button class="setup-strip-info" id="setupInfoBtn" type="button">
+          <span class="setup-parked tabular-nums">---°</span>
+          <span class="hairline-v" aria-hidden="true"></span>
+          <span class="setup-label" id="setupStripLabel">未绑定项目</span>
+        </button>
+        <button class="cockpit-btn setup-pick-btn" id="compactChooseProject" type="button">
+          <span class="btn-knurl" aria-hidden="true"></span>
+          <span>选项目</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. DRIFT HERO INSTRUMENT (440x168, r=10px) -->
+    <section class="drift-view" id="driftView" hidden aria-label="航向偏离遥测">
+      <!-- Top recessed sapphire vernier scale (#0B0E11, 28px) -->
+      <div class="recessed-well drift-vernier-bar">
+        <div class="drift-scale-wrap">
+          <svg class="vernier-svg drift-vernier" id="driftVernier" viewBox="0 0 248 24" width="248" height="24" aria-hidden="true">
+            <!-- Center white lubber line triangle at x=124 -->
+            <polygon class="lubber-tri" points="124,1.5 121,5.5 127,5.5" />
+            <!-- Scale labels: -15 -10 -5 0° +5 +10 +15 -->
+            <text class="tick-num" x="28" y="13" text-anchor="middle">-15</text>
+            <text class="tick-num" x="60" y="13" text-anchor="middle">-10</text>
+            <text class="tick-num" x="92" y="13" text-anchor="middle">-5</text>
+            <text class="tick-num tick-zero" x="124" y="13" text-anchor="middle">0°</text>
+            <text class="tick-num" x="156" y="13" text-anchor="middle">+5</text>
+            <text class="tick-num" x="188" y="13" text-anchor="middle">+10</text>
+            <text class="tick-num" x="220" y="13" text-anchor="middle">+15</text>
+            <!-- 1px vernier baseline and ticks -->
+            <line class="tick-base" x1="8" y1="21" x2="240" y2="21" />
+            <g class="tick-marks">
+              <line x1="12" y1="18" x2="12" y2="21" />
+              <line x1="20" y1="18.5" x2="20" y2="21" />
+              <line class="tick-major" x1="28" y1="16" x2="28" y2="21" />
+              <line x1="44" y1="18" x2="44" y2="21" />
+              <line class="tick-major" x1="60" y1="16" x2="60" y2="21" />
+              <line x1="76" y1="18" x2="76" y2="21" />
+              <line class="tick-major" x1="92" y1="16" x2="92" y2="21" />
+              <line x1="108" y1="18" x2="108" y2="21" />
+              <line class="tick-center" x1="124" y1="15" x2="124" y2="21" />
+              <line x1="140" y1="18" x2="140" y2="21" />
+              <line class="tick-major" x1="156" y1="16" x2="156" y2="21" />
+              <line x1="172" y1="18" x2="172" y2="21" />
+              <line class="tick-major" x1="188" y1="16" x2="188" y2="21" />
+              <line x1="204" y1="18" x2="204" y2="21" />
+              <line class="tick-major" x1="220" y1="16" x2="220" y2="21" />
+              <line x1="228" y1="18.5" x2="228" y2="21" />
+              <line x1="236" y1="18" x2="236" y2="21" />
+            </g>
+            <!-- Surgical International Signal Orange (#FF5500) vertical vernier offset line -->
+            <line class="drift-cursor" id="driftCursor" x1="234" y1="2" x2="234" y2="22" />
+            <polygon class="drift-cursor-tip" id="driftCursorTip" points="234,2 231.5,5.5 236.5,5.5" />
+          </svg>
         </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
-        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
+        <div class="drift-telemetry-right">
+          <span class="drift-dev-readout tabular-nums" id="driftDevReadout">DEV +18° · hoop</span>
+          <button class="recessed-close-btn" id="driftCloseBtn" type="button" data-decision="ignore" title="忽略此次提醒 (Esc)" aria-label="忽略并关闭">
+            <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Middle avionics readout bay (#111418) -->
+      <div class="readout-bay" id="readoutBay">
+        <div class="readout-headline">
+          <span class="signal-pip" aria-hidden="true"></span>
+          <p class="difference" id="difference">偏离原定目标：正在修改非测试文件</p>
+        </div>
+        <div class="hairline-h" aria-hidden="true"></div>
+        <div class="telemetry-compare">
+          <div class="telemetry-col">
+            <span class="col-tag col-plan">PLAN:</span>
+            <span class="col-val" id="planSummary">仅补齐单测</span>
+          </div>
+          <div class="hairline-v" aria-hidden="true"></div>
+          <div class="telemetry-col">
+            <span class="col-tag col-actl">ACTL:</span>
+            <span class="col-val col-val-actl" id="actlSummary">改动 config.mjs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom cockpit momentary switch bank -->
+      <div class="switch-bank" role="group" aria-label="驾驶舱控制开关">
+        <button class="cockpit-btn cockpit-primary" id="pullBackSwitch" type="button" data-decision="stay">
+          <span class="switch-signal-bar" aria-hidden="true"></span>
+          <span class="switch-key tabular-nums">[1]</span>
+          <span>拉回</span>
+        </button>
+        <button class="cockpit-btn" id="compareSwitch" type="button" aria-expanded="false" aria-controls="compareDrawer">
+          <span class="switch-key tabular-nums">[2]</span>
+          <span>对比</span>
+        </button>
+        <button class="cockpit-btn" id="speakSwitch" type="button">
+          <span class="switch-key tabular-nums">[3]</span>
+          <span>说一句</span>
+        </button>
+      </div>
+
+      <!-- Expanded verbatim comparison drawer (toggled via [2] 对比) -->
+      <div class="compare-drawer" id="compareDrawer" hidden>
+        <div class="compare-grid">
+          <div class="compare-pane">
+            <div class="compare-pane-head"><span class="col-tag col-plan">PLAN // 你的原定要求</span></div>
+            <blockquote id="humanDirection"></blockquote>
+          </div>
+          <div class="compare-pane compare-pane-actl">
+            <div class="compare-pane-head"><span class="col-tag col-actl">ACTL // 助手当前方案</span></div>
+            <blockquote id="agentDirection"></blockquote>
+          </div>
+        </div>
+        <div class="compare-actions">
+          <button class="cockpit-btn cockpit-primary" id="sendCompareBtn" type="button" data-decision="compare">
+            <span class="switch-signal-bar" aria-hidden="true"></span>
+            <span class="switch-key tabular-nums">[↵]</span>
+            <span>让助手先比较两种方案</span>
+          </button>
+          <button class="cockpit-btn" id="closeCompareBtn" type="button">
+            <span class="switch-key tabular-nums">[ESC]</span>
+            <span>收起</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. DRIFT-INPUT COMMAND BAR (440x52, r=8px) -->
+    <section class="drift-input-view" id="driftInputView" hidden aria-label="航向修正指令输入">
+      <div class="recessed-well input-well">
+        <span class="reticle-cursor" aria-hidden="true"></span>
+        <input id="driftCommandInput" type="text" autocomplete="off" spellcheck="false" placeholder="输入航向修正指令…" aria-label="航向修正指令" />
+      </div>
+      <div class="input-switches">
+        <button class="cockpit-btn input-key-btn input-enter-btn" id="driftInputSubmit" type="button" title="发送修正指令 (Enter)">[↵]</button>
+        <button class="cockpit-btn input-key-btn" id="driftInputCancel" type="button" title="返回偏离视图 (Esc)">[ESC]</button>
+      </div>
+    </section>
+
+    <!-- EXPANDED INSTRUMENT SHELL (Settings / Setup / Task / Project / Analyzer / Sessions) -->
+    <div class="panel-shell" id="panelShell" hidden>
+      <header class="instrument-topbar">
+        <button class="topbar-status-btn" id="statusButton" type="button" aria-expanded="true" aria-controls="mainView">
+          <svg class="vernier-svg mini-vernier" id="directionRing" data-state="unknown" viewBox="0 0 42 20" width="42" height="20" aria-hidden="true">
+            <polygon class="lubber-tri" points="21,1.5 18.5,5 23.5,5" />
+            <line class="tick-base" x1="3" y1="16" x2="39" y2="16" />
+            <g class="tick-marks">
+              <line x1="6" y1="12" x2="6" y2="16" />
+              <line x1="11" y1="13.5" x2="11" y2="16" />
+              <line x1="16" y1="13.5" x2="16" y2="16" />
+              <line class="tick-center" x1="21" y1="10.5" x2="21" y2="16" />
+              <line x1="26" y1="13.5" x2="26" y2="16" />
+              <line x1="31" y1="13.5" x2="31" y2="16" />
+              <line x1="36" y1="12" x2="36" y2="16" />
+            </g>
+            <line class="vernier-cursor" id="panelCursor" x1="21" y1="9" x2="21" y2="18" />
+          </svg>
+          <span class="topbar-titles">
+            <strong id="statusTitle">正在连接 Hoop</strong>
+            <small id="contextLabel" class="tabular-nums">读取当前项目</small>
+          </span>
+        </button>
+        <div class="topbar-actions">
+          <button class="cockpit-icon-btn" id="settingsButton" type="button" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false" title="仪表设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <button class="cockpit-icon-btn" id="collapseButton" type="button" aria-label="收起为微条" title="收起 (Esc)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="mainView" class="main-view" hidden>
+        <section id="setupView" hidden>
+          <div class="eyebrow">AVIONICS SETUP // 航线初始化</div>
+          <h1>连接 Codex</h1>
+          <p class="intro">选择工作项目并连接检查模型，Hoop 会在航向偏离时弹出游标提醒。</p>
+          <div class="setup-row"><span>工作项目</span><button id="chooseProject" type="button"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
+          <div class="setup-row"><span>检查模型</span><button id="setupModel" type="button"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
+          <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
+          <button class="cockpit-btn cockpit-primary wide" id="startObserver" type="button"><span class="switch-signal-bar" aria-hidden="true"></span><span>连接模型并开始</span></button>
+        </section>
+
+        <section id="taskView" hidden>
+          <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton" type="button">观察任务</button></div>
+          <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
+          <p class="status-detail" id="statusDetail" role="status"></p>
+          <button class="text-button accent-link" id="connectModel" type="button" hidden>连接检查模型</button>
+          <button class="text-button accent-link" id="retryCheck" type="button" hidden>重新检查这条回复</button>
+          <button class="text-button accent-link" id="resumeTask" type="button" hidden>继续观察此任务</button>
+
+          <section id="receipt" class="receipt readout-bay" hidden aria-live="polite">
+            <strong id="receiptTitle"></strong>
+            <p id="receiptDetail"></p>
+            <details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details>
+            <button class="cockpit-btn wide" id="copyAgain" type="button" hidden>复制纠正内容</button>
+          </section>
+
+          <div class="task-footer">
+            <button class="text-button" id="quickPause" type="button">暂停观察</button>
+            <span id="lastSeen" class="tabular-nums"></span>
+            <button class="text-button" id="collapseFooterBtn" type="button">收起</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
+        <header class="panel-heading"><div><span class="eyebrow">SYS // 仪表配置</span><h1 id="settingsTitle">设置</h1></div><button class="cockpit-btn panel-close-btn" type="button" data-close>完成</button></header>
+        <button class="settings-entry" id="projectEntry" type="button"><span>观察项目<strong id="projectSummary"></strong></span><span class="entry-action">更换</span></button>
+        <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
+        <button class="settings-entry" id="tasksEntry" type="button"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span class="entry-action">管理</span></button>
+        <button class="settings-entry" id="analyzerEntry" type="button"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span class="entry-action">更改</span></button>
+        <details class="usage-settings"><summary>用量与费用 <span id="usageSummary" class="tabular-nums">今日尚未检查</span></summary>
+          <p class="field-note tabular-nums" id="usageDetails"></p>
+          <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
+          <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
+        </details>
+        <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
+        <button class="text-button quit-button" id="quitNative" type="button" hidden>退出 Hoop</button>
+      </section>
+
+      <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
+        <header class="panel-heading"><div><span class="eyebrow">NAV // 航线绑定</span><h1 id="projectTitle">观察项目</h1></div><button class="cockpit-btn panel-close-btn" type="button" data-close>取消</button></header>
+        <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
+        <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
+        <button type="button" id="nativePicker" class="cockpit-btn wide" hidden>选择其他文件夹…</button>
+        <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="cockpit-btn cockpit-primary wide" type="submit"><span class="switch-signal-bar" aria-hidden="true"></span><span>使用这个项目</span></button></details><output id="projectError" role="status"></output></form>
+      </section>
+
+      <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
+        <header class="panel-heading"><div><span class="eyebrow">MODEL // 检查引擎</span><h1 id="analyzerTitle">连接检查模型</h1></div><button class="cockpit-btn panel-close-btn" type="button" data-close>返回</button></header>
+        <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
+        <form id="analyzerForm">
+          <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
+          <div id="customModel" hidden><label>接口地址<input id="analyzerEndpoint" type="url" required spellcheck="false" /></label><label>模型名称<input id="analyzerModel" required spellcheck="false" /></label></div>
+          <label>API 密钥<input id="analyzerKey" type="password" autocomplete="off" /></label>
+          <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
+          <p class="field-note" id="keyStorage"></p>
+          <output id="analyzerStatus" role="status"></output>
+          <button class="cockpit-btn cockpit-primary wide" id="saveModel" type="submit"><span class="switch-signal-bar" aria-hidden="true"></span><span>连接并保存</span></button>
+          <p class="setup-footnote">连接测试使用固定示例。</p>
+        </form>
+      </section>
+
+      <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
+        <header class="panel-heading"><div><span class="eyebrow">TASKS // 航线追踪</span><h1 id="sessionsTitle">观察任务</h1></div><button class="cockpit-btn panel-close-btn" type="button" data-close>返回</button></header>
+        <p class="panel-intro" id="sessionsScope"></p>
+        <button class="settings-entry" id="followTasks" type="button"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState" class="entry-action"></span></button>
+        <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
+        <div id="sessionList"></div>
       </section>
     </div>
-    <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
-      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
-      <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
-      <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
-      <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
-      <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
-      <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
-        <p class="field-note" id="usageDetails"></p>
-        <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
-        <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
-      </details>
-      <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
-      <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
-    </section>
-    <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
-      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
-      <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
-      <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
-      <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
-      <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
-    </section>
-    <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
-      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
-      <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
-      <form id="analyzerForm">
-        <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
-        <div id="customModel" hidden><label>接口地址<input id="analyzerEndpoint" type="url" required spellcheck="false" /></label><label>模型名称<input id="analyzerModel" required spellcheck="false" /></label></div>
-        <label>API 密钥<input id="analyzerKey" type="password" autocomplete="off" /></label>
-        <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
-        <p class="field-note" id="keyStorage"></p>
-        <output id="analyzerStatus" role="status"></output>
-        <button class="primary wide" id="saveModel" type="submit">连接并保存</button>
-        <p class="setup-footnote">连接测试使用固定示例。</p>
-      </form>
-    </section>
-    <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
-      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
-      <p class="panel-intro" id="sessionsScope"></p>
-      <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
-      <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
-      <div id="sessionList"></div>
-    </section>
+
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
   <script type="module" src="./overlay.js"></script>
