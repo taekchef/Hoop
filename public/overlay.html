@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#f5f3ed" />
-  <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
+  <meta name="description" content="Hoop 对照你的要求和编程助手的公开回复，在明确分歧出现时提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
@@ -33,9 +33,10 @@
     </header>
     <div id="mainView" class="main-view" hidden>
       <section id="setupView" hidden>
-        <h1>连接 Codex</h1>
-        <p class="intro">选择项目，连接一个用于检查的模型。</p>
+        <h1>连接编程助手</h1>
+        <p class="intro">选择项目，连接检查模型或配置 Codex、Claude Code 与通用 MCP。</p>
         <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
+        <div class="setup-row"><span>宿主连接</span><button id="setupIntegrations"><strong id="setupIntegrationsSummary">Codex / Claude / MCP</strong><span aria-hidden="true">›</span></button></div>
         <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
         <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
         <button class="primary wide" id="startObserver">连接模型并开始</button>
@@ -65,6 +66,7 @@
       <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
       <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
       <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
+      <button class="settings-entry" id="integrationsEntry"><span>宿主连接<small id="integrationsSummary">Codex · Claude Code · Generic MCP</small></span><span>管理</span></button>
       <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
       <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
         <p class="field-note" id="usageDetails"></p>
@@ -76,8 +78,8 @@
     </section>
     <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
       <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
-      <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
-      <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
+      <p class="panel-intro">选择你正在使用的工作项目。</p>
+      <div id="recentProjects" aria-label="最近的项目"></div>
       <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
       <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
     </section>
@@ -99,8 +101,18 @@
       <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
       <p class="panel-intro" id="sessionsScope"></p>
       <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
-      <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
+      <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入任务名称或宿主" autocomplete="off" /></label>
       <div id="sessionList"></div>
+    </section>
+    <section class="panel" id="integrationsPanel" hidden aria-labelledby="integrationsTitle">
+      <header class="panel-heading"><h1 id="integrationsTitle">宿主连接</h1><button class="text-button" data-close>返回</button></header>
+      <p class="panel-intro" id="integrationsScope">为当前项目开启或关闭宿主集成。无需命令行即可连接 Codex、Claude Code 或任意 MCP 编程助手。</p>
+      <div id="integrationList"></div>
+      <div class="mcp-config-box" id="mcpConfigBox">
+        <div class="section-label"><span>Generic MCP (stdio)</span><button class="text-button" id="copyMcpConfig" type="button">生成并复制配置</button></div>
+        <pre class="mcp-snippet"><code id="mcpSnippet"></code></pre>
+        <p class="field-note">粘贴到 Kimi、Pi 或其他兼容 MCP 的编程助手中即可连接当前项目。</p>
+      </div>
     </section>
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
