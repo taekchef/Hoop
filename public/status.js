@@ -30,3 +30,43 @@ export function companionStatus(state, system, config, connected, now = Date.now
   if (state.status === "aligned" && state.alignment.score != null) return view("aligned", "暂未发现冲突", "暂未发现明确冲突", independent ? "只根据已收到的公开回复判断。" : "根据助手提交的方案检查。");
   return view("dormant", "等待下一次检查", "等待下一次检查", "尚未作出新的方向判断。");
 }
+
+// Stream A2: Magnetic Dual-Arc Tension Bridge optical HUD geometry specs.
+export const HUD_SPECS = Object.freeze({
+  idle: Object.freeze({ width: 68, height: 38, radius: 19 }),
+  thinking: Object.freeze({ width: 148, height: 42, radius: 21 }),
+  drift: Object.freeze({ width: 404, height: 92, radius: 22 }),
+  "drift-input": Object.freeze({ width: 404, height: 48, radius: 24 }),
+  resolved: Object.freeze({ width: 164, height: 42, radius: 21 }),
+  compare: Object.freeze({ width: 404, height: 268, radius: 22 }),
+  setup: Object.freeze({ width: 384, height: 360, radius: 22 }),
+  panel: Object.freeze({ width: 384, height: 420, radius: 22 }),
+  expanded: Object.freeze({ width: 384, height: 300, radius: 22 })
+});
+
+export function resolveHudMode(status, ui = {}) {
+  const {
+    activePanel = "",
+    expanded = false,
+    inputMode = false,
+    compareMode = false,
+    setupVisible = false,
+    resolvedFlash = false
+  } = ui;
+
+  if (activePanel) return { mode: "panel", spec: HUD_SPECS.panel };
+  if (setupVisible && expanded) return { mode: "setup", spec: HUD_SPECS.setup };
+
+  const attention = status && (status.ring === "drift" || status.ring === "fork");
+  if (attention) {
+    if (inputMode) return { mode: "drift-input", spec: HUD_SPECS["drift-input"] };
+    if (compareMode) return { mode: "compare", spec: HUD_SPECS.compare };
+    return { mode: "drift", spec: HUD_SPECS.drift };
+  }
+
+  if (expanded) return { mode: "expanded", spec: HUD_SPECS.expanded };
+  if (resolvedFlash || status?.ring === "resolved") return { mode: "resolved", spec: HUD_SPECS.resolved };
+  if (status?.ring === "listening") return { mode: "thinking", spec: HUD_SPECS.thinking };
+  return { mode: "idle", spec: HUD_SPECS.idle };
+}
+

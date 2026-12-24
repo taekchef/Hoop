@@ -3,86 +3,302 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
-  <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
-  <title>Hoop</title>
-  <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#07080b" />
+  <meta name="description" content="Hoop 磁力双弧张力桥 — 桌面悬浮光学方向 HUD。" />
+  <title>Hoop · 磁力双弧张力桥</title>
+  <script>
+    (function () {
+      const q = new URLSearchParams(location.search);
+      if (q.has("native")) document.documentElement.classList.add("native-glass");
+      if (q.has("backdrop") || q.get("preview") === "editor") document.documentElement.classList.add("editor-backdrop");
+    })();
+  </script>
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
-      <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
-          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
-          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
+  <main class="companion" id="companion" data-hud="idle" data-state="dormant" data-compact="true" aria-label="Hoop 磁力双弧方向 HUD">
+    <!-- Primary Living Optical HUD Shell -->
+    <section class="hud-stage" id="hudStage" aria-live="polite">
+      <!-- Magnetic Dual-Arc Chamber (shared living SVG across all 5 states) -->
+      <button class="arc-chamber" id="statusButton" type="button" aria-expanded="false" aria-controls="mainView" title="Hoop">
+        <svg class="magnetic-arc" id="magneticArc" data-state="idle" viewBox="0 0 64 48" aria-hidden="true">
+          <defs>
+            <!-- Titanium silver-white metallic gradient for User Intent '(' -->
+            <linearGradient id="gradTitanium" x1="0" y1="0" x2="0.3" y2="1">
+              <stop offset="0%" stop-color="#FFFFFF" />
+              <stop offset="48%" stop-color="#F4F6FA" />
+              <stop offset="85%" stop-color="#B9C3D4" />
+              <stop offset="100%" stop-color="#7F8A9E" />
+            </linearGradient>
+
+            <!-- Balanced right arc in idle -->
+            <linearGradient id="gradTitaniumRight" x1="0.7" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#F7F9FC" />
+              <stop offset="50%" stop-color="#DCE3EE" />
+              <stop offset="100%" stop-color="#8792A6" />
+            </linearGradient>
+
+            <!-- Indigo -> Electric Violet for Thinking right arc & resonance waves -->
+            <linearGradient id="gradThinkingArc" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#DDD6FE" />
+              <stop offset="45%" stop-color="#A78BFA" />
+              <stop offset="100%" stop-color="#7C6AF2" />
+            </linearGradient>
+            <linearGradient id="gradResonanceWave" x1="0" y1="0.5" x2="1" y2="0.5">
+              <stop offset="0%" stop-color="#E2E8F0" stop-opacity="0.25" />
+              <stop offset="38%" stop-color="#8B7CF6" stop-opacity="0.95" />
+              <stop offset="68%" stop-color="#A78BFA" stop-opacity="1" />
+              <stop offset="100%" stop-color="#C4B5FD" stop-opacity="0.35" />
+            </linearGradient>
+
+            <!-- Molten Coral-Amber for Drift torn right arc & tension beam -->
+            <linearGradient id="gradDriftArc" x1="0" y1="0" x2="0.4" y2="1">
+              <stop offset="0%" stop-color="#FFD166" />
+              <stop offset="35%" stop-color="#FFB03A" />
+              <stop offset="72%" stop-color="#FF5E3A" />
+              <stop offset="100%" stop-color="#D63218" />
+            </linearGradient>
+            <linearGradient id="gradTensionBeam" x1="0" y1="0.5" x2="1" y2="0.5">
+              <stop offset="0%" stop-color="#F4F6FA" stop-opacity="0.85" />
+              <stop offset="28%" stop-color="#FFCF70" stop-opacity="0.95" />
+              <stop offset="65%" stop-color="#FF7B3A" stop-opacity="1" />
+              <stop offset="100%" stop-color="#FF5E3A" stop-opacity="0.92" />
+            </linearGradient>
+            <radialGradient id="gradDriftChamberGlow" cx="76%" cy="50%" r="54%">
+              <stop offset="0%" stop-color="#FF6B3D" stop-opacity="0.34" />
+              <stop offset="48%" stop-color="#FF5E3A" stop-opacity="0.11" />
+              <stop offset="100%" stop-color="#FF5E3A" stop-opacity="0" />
+            </radialGradient>
+
+            <!-- Teal-Jade for Resolved closed magnetic ring -->
+            <linearGradient id="gradResolvedRing" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#CCFBF1" />
+              <stop offset="45%" stop-color="#2DD4BF" />
+              <stop offset="100%" stop-color="#0F9D8C" />
+            </linearGradient>
+            <radialGradient id="gradResolvedGlow" cx="50%" cy="50%" r="48%">
+              <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.22" />
+              <stop offset="62%" stop-color="#2DD4BF" stop-opacity="0.06" />
+              <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0" />
+            </radialGradient>
+
+            <!-- Idle ultra-subtle cool silver micro-filament -->
+            <linearGradient id="gradIdleFilament" x1="0" y1="0.5" x2="1" y2="0.5">
+              <stop offset="0%" stop-color="#F4F6FA" stop-opacity="0" />
+              <stop offset="50%" stop-color="#DCE4F2" stop-opacity="0.52" />
+              <stop offset="100%" stop-color="#F4F6FA" stop-opacity="0" />
+            </linearGradient>
+
+            <!-- Calibrated crisp optical glow (restrained, never blurry 2005 blob) -->
+            <filter id="opticalGlow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="1.4" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id="beamGlow" x="-25%" y="-80%" width="150%" height="260%">
+              <feGaussianBlur stdDeviation="1.9" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Internal chamber ambient reflection -->
+          <circle class="chamber-glow-drift" cx="46" cy="24" r="24" fill="url(#gradDriftChamberGlow)" />
+          <circle class="chamber-glow-resolved" cx="32" cy="24" r="20" fill="url(#gradResolvedGlow)" />
+
+          <!-- Idle restrained silver magnetic micro-filaments -->
+          <g class="field-idle">
+            <path id="idleWaveA" d="M 22 22.5 Q 32 20.5 42 22.5" stroke="url(#gradIdleFilament)" stroke-width="0.65" fill="none" stroke-linecap="round" />
+            <path id="idleWaveB" d="M 22 25.5 Q 32 27.5 42 25.5" stroke="url(#gradIdleFilament)" stroke-width="0.55" fill="none" stroke-linecap="round" />
+          </g>
+
+          <!-- Thinking multi-layer sinusoidal phase-resonance field -->
+          <g class="field-thinking" filter="url(#opticalGlow)">
+            <path id="thinkWave1" d="M 19 24 C 24 18, 28 30, 32 24 C 36 18, 40 30, 45 24" stroke="url(#gradResonanceWave)" stroke-width="1.25" fill="none" stroke-linecap="round" />
+            <path id="thinkWave2" d="M 19 24 C 24 29, 28 19, 32 24 C 36 29, 40 19, 45 24" stroke="#A78BFA" stroke-opacity="0.62" stroke-width="0.85" fill="none" stroke-linecap="round" />
+            <path id="thinkWave3" d="M 20 24 C 25 21, 29 27, 32 24 C 35 21, 39 27, 44 24" stroke="#E9D5FF" stroke-opacity="0.55" stroke-width="0.55" fill="none" stroke-linecap="round" />
+          </g>
+
+          <!-- Drift taut quivering tension bridge & shear filaments -->
+          <g class="field-drift">
+            <path id="driftShearTop" d="M 15 16.5 Q 32 22.6 49 17.5" stroke="url(#gradTensionBeam)" stroke-width="0.7" stroke-opacity="0.72" fill="none" stroke-linecap="round" />
+            <path id="driftShearBot" d="M 15 31.5 Q 32 25.4 49 30.5" stroke="url(#gradTensionBeam)" stroke-width="0.7" stroke-opacity="0.72" fill="none" stroke-linecap="round" />
+            <path id="driftBeamGlow" d="M 13.5 24 Q 32 24 50.5 24" stroke="url(#gradTensionBeam)" stroke-width="2.2" stroke-opacity="0.78" fill="none" stroke-linecap="round" filter="url(#beamGlow)" />
+            <path id="driftBeamCore" d="M 13.5 24 Q 32 24 50.5 24" stroke="#FFF4DC" stroke-width="0.9" stroke-opacity="0.95" fill="none" stroke-linecap="round" />
+            <!-- Subtle fracture tension micro-ticks -->
+            <line id="driftTickA" x1="29" y1="22.1" x2="31.5" y2="25.9" stroke="#FFD080" stroke-width="0.7" stroke-opacity="0.85" stroke-linecap="round" />
+            <line id="driftTickB" x1="36.5" y1="25.5" x2="38.5" y2="22.4" stroke="#FF8547" stroke-width="0.65" stroke-opacity="0.85" stroke-linecap="round" />
+          </g>
+
+          <!-- Left Crescent Arc '(' — User Intent (anchored titanium silver-white) -->
+          <g class="arc-left-group" id="arcLeftGroup">
+            <path class="arc-left-body" d="M 31.3 10.8 C 21.6 11.4 18.6 17.4 18.6 24 C 18.6 30.6 21.6 36.6 31.3 37.2 C 24.4 35.1 21.7 30.1 21.7 24 C 21.7 17.9 24.4 12.9 31.3 10.8 Z" fill="url(#gradTitanium)" />
+            <path class="arc-left-rim" d="M 30.4 11.4 C 24.3 13.4 21.9 18.2 21.9 24 C 21.9 29.8 24.3 34.6 30.4 36.6" stroke="#FFFFFF" stroke-opacity="0.78" stroke-width="0.55" fill="none" stroke-linecap="round" />
+          </g>
+
+          <!-- Right Crescent Arc ')' — Agent Trajectory (morphs displacement & color temperature) -->
+          <g class="arc-right-group" id="arcRightGroup">
+            <path class="arc-right-body" id="arcRightBody" d="M 32.7 10.8 C 42.4 11.4 45.4 17.4 45.4 24 C 45.4 30.6 42.4 36.6 32.7 37.2 C 39.6 35.1 42.3 30.1 42.3 24 C 42.3 17.9 39.6 12.9 32.7 10.8 Z" fill="url(#gradTitaniumRight)" />
+            <path class="arc-right-rim" id="arcRightRim" d="M 33.6 11.4 C 39.7 13.4 42.1 18.2 42.1 24 C 42.1 29.8 39.7 34.6 33.6 36.6" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.55" fill="none" stroke-linecap="round" />
+          </g>
+
+          <!-- Resolved closed-ring optical seam + equatorial focal sparkle glints -->
+          <g class="field-resolved" filter="url(#opticalGlow)">
+            <circle cx="32" cy="24" r="12.2" stroke="url(#gradResolvedRing)" stroke-width="1.35" stroke-opacity="0.88" fill="none" />
+            <!-- Equatorial & polar 4-point sharp optical star glints -->
+            <path class="sparkle-star" d="M 19.6 20.8 L 20.3 23.3 L 22.8 24 L 20.3 24.7 L 19.6 27.2 L 18.9 24.7 L 16.4 24 L 18.9 23.3 Z" fill="#E6FFFA" />
+            <path class="sparkle-star" d="M 44.4 20.8 L 45.1 23.3 L 47.6 24 L 45.1 24.7 L 44.4 27.2 L 43.7 24.7 L 41.2 24 L 43.7 23.3 Z" fill="#E6FFFA" />
+            <path class="sparkle-star-sm" d="M 32 9.4 L 32.4 10.9 L 33.9 11.3 L 32.4 11.7 L 32 13.2 L 31.6 11.7 L 30.1 11.3 L 31.6 10.9 Z" fill="#99F6E4" />
+          </g>
         </svg>
-        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
       </button>
-      <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
-        <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-      </button>
-    </header>
+
+      <!-- State 2: Thinking compact label -->
+      <div class="hud-thinking" id="hudThinking" hidden>
+        <span class="hud-phase-label">感知中</span>
+      </div>
+
+      <!-- State 5: Resolved compact label -->
+      <div class="hud-resolved" id="hudResolved" hidden>
+        <span class="hud-resolved-label">已归位</span>
+      </div>
+
+      <!-- State 3: Drift hero content (404x92, r=22) -->
+      <div class="hud-drift" id="hudDrift" hidden>
+        <div class="drift-head">
+          <span class="drift-eyebrow" id="driftEyebrow">偏航拉裂</span>
+          <button class="hud-ghost-icon" id="driftSettingsBtn" type="button" aria-label="设置" title="设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+        <p class="drift-summary" id="driftSummary">助手正引入额外抽象层，偏离你要求的极简实现</p>
+        <div class="drift-actions">
+          <button class="pill-primary" id="btnPullBack" type="button" data-decision="stay">
+            <span>拉回</span><kbd>1</kbd>
+          </button>
+          <button class="pill-glass" id="btnCompare" type="button">
+            <span>对比</span><kbd>2</kbd>
+          </button>
+          <button class="pill-glass" id="btnSay" type="button">
+            <span>说一句</span><kbd>3</kbd>
+          </button>
+        </div>
+      </div>
+
+      <!-- State 4: Drift-input command bar (404x48, r=24) -->
+      <form class="hud-input" id="hudInputForm" hidden>
+        <input
+          id="steerInput"
+          class="steer-input"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="告诉它怎么继续..."
+          aria-label="输入方向指令"
+        />
+        <button class="keycap-enter" id="btnSendSteer" type="submit" aria-label="发送指令" title="发送 (Enter)">↵</button>
+      </form>
+
+      <!-- Header label & settings trigger shown only when expanded/panel/setup -->
+      <div class="hud-expanded-bar" id="hudExpandedBar" hidden>
+        <div class="hud-expanded-meta">
+          <strong id="statusTitle">Hoop</strong>
+          <small id="contextLabel">磁力双弧方向层</small>
+        </div>
+        <button class="icon-button" id="settingsButton" type="button" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Compare Drawer (expanded obsidian comparison view for drift/fork) -->
+    <section class="compare-drawer" id="compareDrawer" hidden aria-label="方向对比详情">
+      <p class="compare-reason" id="difference"></p>
+      <div class="compare-grid">
+        <div class="evidence evidence-human">
+          <span class="eyebrow">你的要求</span>
+          <blockquote id="humanDirection"></blockquote>
+        </div>
+        <div class="evidence evidence-agent">
+          <span class="eyebrow">助手轨迹</span>
+          <blockquote id="agentDirection"></blockquote>
+        </div>
+      </div>
+      <div class="compare-footer">
+        <button class="pill-primary" type="button" data-decision="stay"><span>拉回原方向</span><kbd>1</kbd></button>
+        <button class="pill-glass" type="button" data-decision="compare"><span>让它先对比</span></button>
+        <button class="text-button" type="button" data-decision="ignore">忽略</button>
+        <button class="text-button compare-close" id="closeCompare" type="button">收起 <kbd>Esc</kbd></button>
+      </div>
+    </section>
+
+    <!-- Main View (Setup & Task Inspector, compact obsidian optical surfaces) -->
     <div id="mainView" class="main-view" hidden>
       <section id="setupView" hidden>
         <h1>连接 Codex</h1>
-        <p class="intro">选择项目，连接一个用于检查的模型。</p>
-        <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
-        <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
-        <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
-        <button class="primary wide" id="startObserver">连接模型并开始</button>
+        <p class="intro">选择项目，连接用于方向检查的模型。</p>
+        <div class="setup-row"><span>工作项目</span><button id="chooseProject" type="button"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
+        <div class="setup-row"><span>检查模型</span><button id="setupModel" type="button"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
+        <p class="privacy">仅发送所选项目的有限公开摘录给你的模型。不读取内部推理、工具输出或源码。</p>
+        <button class="primary wide" id="startObserver" type="button">连接模型并开始</button>
       </section>
+
       <section id="taskView" hidden>
-        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
+        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton" type="button">观察任务</button></div>
         <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
         <p class="status-detail" id="statusDetail" role="status"></p>
-        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
-        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
-        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
-        <div id="directionCard" class="direction-card" hidden>
-          <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+        <button class="text-button accent-link" id="connectModel" type="button" hidden>连接检查模型</button>
+        <button class="text-button accent-link" id="retryCheck" type="button" hidden>重新检查这条回复</button>
+        <button class="text-button accent-link" id="resumeTask" type="button" hidden>继续观察此任务</button>
+        <section id="receipt" class="receipt" hidden aria-live="polite">
+          <strong id="receiptTitle"></strong>
+          <p id="receiptDetail"></p>
+          <details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details>
+          <button class="text-button accent-link" id="copyAgain" type="button" hidden>复制纠正内容</button>
+        </section>
+        <div class="task-footer">
+          <button class="text-button" id="quickPause" type="button">暂停观察</button>
+          <span id="lastSeen"></span>
+          <button class="text-button" id="collapseButton" type="button">收起</button>
         </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
-        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
       </section>
     </div>
+
+    <!-- Settings Panel -->
     <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
-      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
-      <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
+      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" type="button" data-close>完成</button></header>
+      <button class="settings-entry" id="projectEntry" type="button"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
       <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
-      <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
-      <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
+      <button class="settings-entry" id="tasksEntry" type="button"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
+      <button class="settings-entry" id="analyzerEntry" type="button"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
       <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
         <p class="field-note" id="usageDetails"></p>
         <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
         <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
       </details>
       <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
-      <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
+      <button class="text-button quit-button" id="quitNative" type="button" hidden>退出 Hoop</button>
     </section>
+
+    <!-- Project Panel -->
     <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
-      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
+      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" type="button" data-close>取消</button></header>
       <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
       <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
       <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
       <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
     </section>
+
+    <!-- Analyzer Panel -->
     <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
-      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
+      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" type="button" data-close>返回</button></header>
       <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
       <form id="analyzerForm">
         <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
@@ -95,15 +311,19 @@
         <p class="setup-footnote">连接测试使用固定示例。</p>
       </form>
     </section>
+
+    <!-- Sessions Panel -->
     <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
-      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
+      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" type="button" data-close>返回</button></header>
       <p class="panel-intro" id="sessionsScope"></p>
-      <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
+      <button class="settings-entry" id="followTasks" type="button"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
       <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
       <div id="sessionList"></div>
     </section>
+
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
+
   <script type="module" src="./overlay.js"></script>
 </body>
 </html>
