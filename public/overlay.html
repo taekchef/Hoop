@@ -41,7 +41,7 @@
         <button class="primary wide" id="startObserver">连接模型并开始</button>
       </section>
       <section id="taskView" hidden>
-        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
+        <div class="section-label"><span id="taskHost">当前任务</span><div class="section-actions"><button class="text-button" id="memoryButton">项目规则</button><button class="text-button" id="sessionsButton">观察任务</button></div></div>
         <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
         <p class="status-detail" id="statusDetail" role="status"></p>
         <button class="text-button" id="connectModel" hidden>连接检查模型</button>
@@ -53,6 +53,10 @@
             <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
             <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
           </details>
+          <div class="decision-steering">
+            <textarea id="decisionNote" class="decision-note" rows="2" maxlength="4000" placeholder="补充或修改纠正说明（可选）" aria-label="补充或修改纠正说明"></textarea>
+            <label class="retain-rule"><input id="retainRule" type="checkbox" /><span>记住为项目规则（点击保持原方向时保存）</span></label>
+          </div>
           <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
           <button class="text-button ignore" data-decision="ignore">这次忽略</button>
         </div>
@@ -65,6 +69,15 @@
       <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
       <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
       <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
+      <button class="settings-entry" id="memoryEntry"><span>项目规则记忆<small id="memorySummary">尚未保存规则</small></span><span>管理</span></button>
+      <div class="stance-group">
+        <span class="stance-label">提醒频率</span>
+        <div class="stance-segmented" role="group" aria-label="提醒频率">
+          <button type="button" class="stance-option" data-stance="follow" aria-pressed="false">跟随</button>
+          <button type="button" class="stance-option" data-stance="balance" aria-pressed="true">平衡</button>
+          <button type="button" class="stance-option" data-stance="question" aria-pressed="false">多问</button>
+        </div>
+      </div>
       <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
       <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
         <p class="field-note" id="usageDetails"></p>
@@ -101,6 +114,19 @@
       <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
       <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
       <div id="sessionList"></div>
+    </section>
+    <section class="panel" id="memoryPanel" hidden aria-labelledby="memoryTitle">
+      <header class="panel-heading"><h1 id="memoryTitle">项目规则记忆</h1><button class="text-button" data-close>完成</button></header>
+      <div class="stance-group">
+        <span class="stance-label">提醒频率</span>
+        <div class="stance-segmented" role="group" aria-label="提醒频率">
+          <button type="button" class="stance-option" data-stance="follow" aria-pressed="false">跟随</button>
+          <button type="button" class="stance-option" data-stance="balance" aria-pressed="true">平衡</button>
+          <button type="button" class="stance-option" data-stance="question" aria-pressed="false">多问</button>
+        </div>
+      </div>
+      <ul id="ruleList" class="rule-list" aria-label="已保存的项目规则"></ul>
+      <p class="memory-footnote">最近 6 条规则会自动用于方向检查与任务上下文。</p>
     </section>
     <div class="toast" id="toast" role="status" hidden></div>
   </main>

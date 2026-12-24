@@ -62,3 +62,109 @@ test("companion keeps the selected task and rejects stale or cross-site decision
   assert.equal((await post("/api/mute", { session_id: "missing", muted: true })).status, 400);
   assert.equal((await fetch(base + "/api/observer", { method: "POST", headers: { "content-type": "application/json", "x-hoop-project": encodeURIComponent("/another-project") }, body: JSON.stringify({ enabled: true }) })).status, 409);
 });
+
+test("server supports inline rule retention, stance switching, and DELETE /api/rules/:id with SSE broadcast", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "hoop-rules-")));
+  const { server } = createHoopServer({ projectDir: root });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + server.address().port;
+  const post = (route, body) => fetch(base + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  setIntent(root, "摘录笔记应与普通笔记平级。", { sessionId: "s1" });
+  await post("/api/session", { session_id: "s1" });
+
+  // 1. Stay with custom note and retain_rule: true saves a rule and returns custom guidance
+  const firstCheck = await checkDirection(root, { direction: "新建独立摘录子系统", impact: "high", reversibility: "hard" }, "s1");
+  const stayRes = await post("/api/decision", {
+    session_id: "s1",
+    action: "stay",
+    decision_id: firstCheck.state.pendingDecision.id,
+    note: "保持与普通笔记平级，复用现有 Note 模型。",
+    retain_rule: true
+  });
+  assert.equal(stayRes.status, 200);
+  const stayPayload = await stayRes.json();
+  assert.equal(stayPayload.result.guidance, "保持与普通笔记平级，复用现有 Note 模型。");
+  assert.equal(stayPayload.state.memory.rules.length, 1);
+  const rule1Id = stayPayload.state.memory.rules[0].id;
+
+  // 2. Compare with custom note does not add a rule even if retain_rule is true
+  const secondCheck = await checkDirection(root, { direction: "增加独立导航栏", impact: "high", reversibility: "hard" }, "s1");
+  const compareRes = await post("/api/decision", {
+    session_id: "s1",
+    action: "compare",
+    decision_id: secondCheck.state.pendingDecision.id,
+    note: "先列出复用现有导航和独立导航的改动成本。",
+    retain_rule: true
+  });
+  assert.equal(compareRes.status, 200);
+  const comparePayload = await compareRes.json();
+  assert.equal(comparePayload.result.guidance, "先列出复用现有导航和独立导航的改动成本。");
+  assert.equal(comparePayload.state.memory.rules.length, 1);
+
+  // Add a second rule so we can test both query and JSON body deletion
+  const thirdCheck = await checkDirection(root, { direction: "改写独立排序体系", impact: "high", reversibility: "hard" }, "s1");
+  const stayRes2 = await post("/api/decision", {
+    session_id: "s1",
+    action: "stay",
+    decision_id: thirdCheck.state.pendingDecision.id,
+    note: "不引入独立排序体系。",
+    retain_rule: true
+  });
+  const rule2Id = (await stayRes2.json()).state.memory.rules[1].id;
+
+  // 3. Stance update persists
+  const stanceRes = await post("/api/stance", { session_id: "s1", stance: "question" });
+  assert.equal(stanceRes.status, 200);
+  assert.equal((await stanceRes.json()).stance, "question");
+  assert.equal(getState(root, "s1").stance, "question");
+
+  // 4. Connect SSE client and verify DELETE /api/rules/:id broadcasts and removes from disk
+  const sseAbort = new AbortController();
+  const sseRes = await fetch(base + "/events", { signal: sseAbort.signal });
+  const reader = sseRes.body.getReader();
+  const decoder = new TextDecoder();
+  const readEvent = async () => {
+    let buffer = "";
+    while (!buffer.includes("\n\n")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+    }
+    const line = buffer.split("\n").find((l) => l.startsWith("data: "));
+    return line ? JSON.parse(line.slice(6)) : null;
+  };
+  const initialSse = await readEvent();
+  assert.equal(initialSse.memory.rules.length, 2);
+
+  // Delete via query param
+  const delRes1 = await fetch(`${base}/api/rules/${encodeURIComponent(rule1Id)}?session_id=s1`, { method: "DELETE" });
+  assert.equal(delRes1.status, 200);
+  const delState1 = await delRes1.json();
+  assert.equal(delState1.memory.rules.length, 1);
+  assert.equal(delState1.memory.rules[0].id, rule2Id);
+  assert.equal(getState(root, "s1").memory.rules.length, 1);
+
+  const afterDelSse = await readEvent();
+  assert.equal(afterDelSse.memory.rules.length, 1);
+  assert.equal(afterDelSse.memory.rules[0].id, rule2Id);
+
+  // Delete via JSON body
+  const delRes2 = await fetch(`${base}/api/rules/${encodeURIComponent(rule2Id)}`, {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ session_id: "s1" })
+  });
+  assert.equal(delRes2.status, 200);
+  assert.equal((await delRes2.json()).memory.rules.length, 0);
+  assert.equal(getState(root, "s1").memory.rules.length, 0);
+
+  sseAbort.abort();
+
+  // 5. Unknown rule ID returns 404 with JSON error message
+  const missingRes = await fetch(`${base}/api/rules/nonexistent-rule-id?session_id=s1`, { method: "DELETE" });
+  assert.equal(missingRes.status, 404);
+  const missingPayload = await missingRes.json();
+  assert.ok(typeof missingPayload.error === "string" && missingPayload.error.length > 0);
+});

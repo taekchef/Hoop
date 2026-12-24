@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { analyzeDirection, getAnalyzerConfig, loadAnalyzerSettings, saveAnalyzerConfig, testAnalyzer } from "./analyzer.mjs";
 import { captureIntent } from "./mission.mjs";
 import { assessDirection, finishTask, recordDecision } from "./direction.mjs";
-import { addTimeline } from "./state.mjs";
+import { addTimeline, removeRule } from "./state.mjs";
 import { makeId } from "./utils.mjs";
 import { loadState, resetState, resolveProjectDir, updateState } from "./storage.mjs";
 
@@ -126,6 +126,21 @@ export function setMuted(projectDir, muted, sessionId = "local") {
     if (current.muted) current.observation.checkingUntil = 0;
     if (!current.muted && current.pendingDecision) current.status = current.pendingDecision.kind;
     addTimeline(current, "setting", current.muted ? "Hoop muted" : "Hoop unmuted", "Current task");
+    return current;
+  }, sessionId);
+  return publish(state);
+}
+
+export function deleteRule(projectDir, ruleId, sessionId = "local") {
+  const root = resolveProjectDir(projectDir);
+  const state = updateState(root, (current) => {
+    const removed = removeRule(current, ruleId);
+    if (!removed) {
+      const error = new Error("未找到对应的项目规则。");
+      error.statusCode = 404;
+      throw error;
+    }
+    addTimeline(current, "memory", "Rule removed", removed.text);
     return current;
   }, sessionId);
   return publish(state);
