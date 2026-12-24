@@ -10,7 +10,7 @@ import { getState, checkDirection, configureAnalyzer, decide, setIntent, setMute
 const message = (role, text) => ({ type: "response_item", timestamp: new Date().toISOString(), payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
 function workspace(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-observer-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return root;
 }
 async function eventually(predicate) {
@@ -213,4 +213,17 @@ test("observer coalesces process replies, checks completion, and resumes known o
   fs.writeFileSync(olderFile, JSON.stringify({ type: "session_meta", payload: { id: "older", cwd: root, source: "vscode" } }) + "\n" + JSON.stringify(message("user", "继续修复旧任务。")) + "\n");
   await eventually(() => getState(root, "older").mission.raw);
   assert.equal(resumed.status().sessions, 2, "an active older task must be discovered without restarting");
+});
+
+test("createCodexObserver handles a non-existent sessionsRoot without throwing", async (t) => {
+  const root = workspace(t);
+  const missingSessions = path.join(root, "does-not-exist", "sessions");
+  const observer = createCodexObserver(root, { sessionsRoot: missingSessions });
+  t.after(() => observer.close());
+  observer.setEnabled(true);
+  await observer.scan();
+  const status = observer.status();
+  assert.equal(status.available, false);
+  assert.equal(status.sessions, 0);
+  assert.equal(status.error, "");
 });

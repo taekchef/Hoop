@@ -6,7 +6,8 @@
 
 ## 开始使用
 
-macOS 26 或更新版本，Apple 芯片的 Mac，以及本机 Codex。
+- **网页伴侣（macOS / Linux / Windows）**：安装 Node.js 20.3+ 后，在仓库目录运行 `npm start` 即可在浏览器中打开 Hoop。
+- **原生应用（macOS 26+ Apple 芯片）**：运行 `npm run native` 或双击 `Run Hoop.command`（不满足原生构建条件时会自动回退到网页伴侣）。
 
 1. 打开 Hoop，选择正在 Codex 中使用的项目。
 2. 连接检查模型。默认是 DeepSeek Flash，填写自己的密钥即可；连接测试和保存合为一个按钮。
@@ -38,12 +39,14 @@ Hoop 免费，**没有每日次数限制**。模型服务商按实际用量收�
 
 ## 从源码运行
 
-开发需要 Node.js 20.3+；原生构建另需 macOS 26 SDK。
+需要 Node.js 20.3+（macOS、Linux、Windows 均支持网页伴侣）；原生应用构建另需 macOS 26 SDK。
 
 ```bash
-npm start                 # 浏览器中的本地窗口
-npm run native            # 构建并打开原生应用
-npm run package:mac       # 构建独立测试包
+npm start                 # 启动网页伴侣并打开浏览器窗口（macOS / Linux / Windows）
+npm start -- --no-open    # 启动网页伴侣但不自动打开浏览器
+node ./bin/hoop.mjs serve # 仅启动无窗口本地服务（适用于 MCP / CI / 脚本）
+npm run native            # 构建并打开 macOS 原生应用
+npm run package:mac       # 构建 macOS 独立测试包
 ```
 
 构建结果为 `dist/Hoop.app`，测试压缩包位于 `dist/`。正式签名、公证和宣传页发布见 [发布说明](docs/PUBLISHING.md)。

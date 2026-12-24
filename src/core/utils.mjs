@@ -52,9 +52,16 @@ export function slugify(value) {
     .replace(/^-|-$/g, "") || "project";
 }
 
-export function quoteShell(value) {
+export function quoteShell(value, platform = process.platform) {
   const text = String(value);
-  if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(text)) return text;
+  if (platform === "win32") {
+    if (text && /^[A-Za-z0-9_./:@+,-]+$/.test(text)) return text;
+    const escaped = text
+      .replace(/(\\*)"/g, '$1$1\\"')
+      .replace(/(\\+)$/, "$1$1");
+    return `"${escaped}"`;
+  }
+  if (text && /^[A-Za-z0-9_./:@%+=,-]+$/.test(text)) return text;
   return `'${text.replace(/'/g, `'"'"'`)}'`;
 }
 

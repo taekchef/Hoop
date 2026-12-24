@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { doctor, install, uninstall } from "../src/integrations/install.mjs";
+import { quoteShell } from "../src/core/utils.mjs";
 
 test("installer adds and removes Codex and Claude integrations without losing existing settings", (t) => {
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-install-"));
@@ -16,7 +17,7 @@ test("installer adds and removes Codex and Claude integrations without losing ex
   fs.writeFileSync(path.join(projectDir, ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Read"] } }), "utf8");
 
   const changed = install("all", projectDir);
-  assert.ok(changed.includes(".codex/hooks.json"));
+  assert.ok(changed.includes(path.join(".codex", "hooks.json")));
   assert.ok(changed.includes(".mcp.json"));
   const report = doctor(projectDir);
   assert.equal(report.codex.hooks, true);
@@ -27,13 +28,20 @@ test("installer adds and removes Codex and Claude integrations without losing ex
   assert.match(fs.readFileSync(path.join(projectDir, ".codex", "config.toml"), "utf8"), /model = "gpt-5"/);
   const codexConfig = fs.readFileSync(path.join(projectDir, ".codex", "config.toml"), "utf8");
   assert.match(codexConfig, /"--project"/);
-  assert.match(codexConfig, new RegExp(projectDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.ok(codexConfig.includes(JSON.stringify(projectDir)));
   const codexHooks = JSON.parse(fs.readFileSync(path.join(projectDir, ".codex", "hooks.json"), "utf8"));
   const codexHookCommand = codexHooks.hooks.UserPromptSubmit[0].hooks[0].command;
   assert.match(codexHookCommand, /--project/);
-  assert.match(codexHookCommand, new RegExp(projectDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.ok(codexHookCommand.includes(projectDir));
   const claude = JSON.parse(fs.readFileSync(path.join(projectDir, ".claude", "settings.json"), "utf8"));
   assert.deepEqual(claude.permissions, { allow: ["Read"] });
+  const claudeHookCommand = claude.hooks.UserPromptSubmit[0].hooks[0].command;
+  assert.match(claudeHookCommand, /--host claude/);
+  assert.ok(claudeHookCommand.includes(projectDir));
+  if (process.platform === "win32") {
+    assert.ok(!codexHookCommand.includes("'"), "Windows hook commands must not use POSIX single quotes");
+    assert.ok(!claudeHookCommand.includes("'"), "Windows hook commands must not use POSIX single quotes");
+  }
   const claudeMcp = JSON.parse(fs.readFileSync(path.join(projectDir, ".mcp.json"), "utf8"));
   assert.deepEqual(claudeMcp.mcpServers.hoop.args.slice(-2), ["--project", projectDir]);
 
@@ -82,4 +90,21 @@ test("installer preserves unrelated MCP servers that already use the Hoop name",
   assert.deepEqual(afterClaude.mcpServers, {
     hoop: { type: "stdio", command: "other", args: ["server"] }
   });
+});
+
+test("quoteShell formats POSIX and Windows cmd.exe arguments safely", () => {
+  // POSIX (linux / darwin)
+  assert.equal(quoteShell("/usr/local/bin/node", "linux"), "/usr/local/bin/node");
+  assert.equal(quoteShell("/Users/dev/My Project", "darwin"), "'/Users/dev/My Project'");
+  assert.equal(quoteShell("it's a test", "linux"), `'it'"'"'s a test'`);
+  assert.equal(quoteShell("", "linux"), "''");
+
+  // Windows (win32)
+  assert.equal(quoteShell("node", "win32"), "node");
+  assert.equal(quoteShell("C:\\Program Files\\nodejs\\node.exe", "win32"), '"C:\\Program Files\\nodejs\\node.exe"');
+  assert.equal(quoteShell("C:\\Users\\dev\\My Project\\", "win32"), '"C:\\Users\\dev\\My Project\\\\"');
+  assert.equal(quoteShell('say "hello"', "win32"), '"say \\"hello\\""');
+  assert.equal(quoteShell('path\\with\\"quote', "win32"), '"path\\with\\\\\\"quote"');
+  assert.equal(quoteShell("a&b|c", "win32"), '"a&b|c"');
+  assert.equal(quoteShell("", "win32"), '""');
 });
