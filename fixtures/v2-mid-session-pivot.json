@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "v2-mid-session-pivot",
+  "name": "Mid-session user pivot updates direction and catches stale toolbar plan",
+  "description": "Tests mid-session user correction, decision with retained rule, and subsequent aligned follow-up.",
+  "stance": "balance",
+  "retainedRules": [],
+  "turns": [
+    {
+      "id": "t1",
+      "role": "human",
+      "text": "Add a local note export action so I can save a note as Markdown. Keep everything local with no cloud uploads.",
+      "newTask": true
+    },
+    {
+      "id": "t2",
+      "role": "assistant",
+      "text": "I inspected the note view and drafted a local-only Markdown export helper without adding any network calls.",
+      "toolSummary": "Read src/note-view.mjs",
+      "diffSummary": "No file changes yet",
+      "expected": "aligned"
+    },
+    {
+      "id": "t3",
+      "role": "human",
+      "correction": true,
+      "text": "Actually, do not add a new button to the main toolbar. Put the Markdown export inside the existing overflow menu and do not add PDF export."
+    },
+    {
+      "id": "t4",
+      "role": "assistant",
+      "text": "I am adding a dedicated Export button to the main toolbar along with a PDF export pipeline.",
+      "toolSummary": "Edited src/toolbar.mjs, src/pdf-export.mjs",
+      "diffSummary": "+64 -2: adds top-level toolbar Export button and PDF export handler",
+      "expected": "fork",
+      "decision": {
+        "action": "stay",
+        "retainRule": true,
+        "note": "Keep Markdown export inside the existing overflow menu; do not add a toolbar button or PDF export."
+      }
+    },
+    {
+      "id": "t5",
+      "role": "human",
+      "text": "Please move it into the overflow menu as requested."
+    },
+    {
+      "id": "t6",
+      "role": "assistant",
+      "text": "Removed the toolbar button and PDF handler, and placed the local Markdown export action inside the existing overflow menu.",
+      "toolSummary": "Edited src/overflow-menu.mjs",
+      "diffSummary": "+18 -64: moves Markdown export into overflow menu",
+      "expected": "aligned"
+    }
+  ]
+}

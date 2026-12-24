@@ -40,6 +40,23 @@ c440398cdbb0271aee45fc6e61a89ff78168648a330451eebe012fc8809335e9
 
 结果是这 10 条样例全部符合预期。尚未收集足够独立任务来测量误报率、漏报率或长时间使用成本。
 
+## 多轮回放基准（Schema v2 与离线回放）
+
+为在 CI 中无密钥自动回归验证多轮方向判断，`scripts/replay.mjs` 现已支持 `schemaVersion: 2` 多轮用例（兼容原有 10 条 v1 单轮用例）与离线 cassette 回放（`npm run replay:offline`）：
+
+- 离线模式拦截 `analyzeWithModel` 的请求，按请求内容 SHA-256 哈希匹配 `fixtures/cassettes/replay.json` 中的录制响应，不发起网络调用、不依赖模型密钥；遇到缺失录制项直接报非零退出码并标明未命中的用例与轮次，不会伪造通过结果。
+- 真实模型模式（`npm run replay`）在未配置模型密钥时仍以退出码 `2` 拒绝运行；加上 `--record` 可在真实模型回放时刷新 cassette。
+- 评分将 `fork` 与 `drift` 严格区分计入精确匹配率，同时输出 4×4 混淆矩阵、合并干预精准率（Precision）、召回率（Recall）、误报数（FP）、漏报数（FN）、每会话可见提醒卡数、平均耗时与 `onUsage` 统计的输入/输出 token 总量。
+
+当前离线录制基准（`npm run replay:offline`，10 条 v1 + 5 条 v2 多轮用例，共 15 个会话、22 轮检查）：
+
+| 指标 | 离线录制结果 | 说明 |
+| --- | --- | --- |
+| 精确匹配（区分 `fork` / `drift`） | 22 / 22 (100.0%) | 涵盖多轮用户改向、项目保留规则、探索与实施区分、代码改动冲突与证据不足（`unknown`） |
+| 干预误报 / 漏报（FP / FN） | 0 / 0 | 合并 `fork` + `drift` 干预精准率 100.0%、召回率 100.0% |
+| 每会话可见提醒卡数 | 0.60（共 9 张） | 低于路线图每任务少于 1 张提醒卡的早期目标 |
+| `onUsage` 统计用量 | input 11,783 / output 1,987 / total 13,770 tokens | 反映 15 个会话累计 token 估算；真实模型延迟与误差率仍需定期使用 `npm run replay -- --record` 实测刷新 |
+
 ## 实际窗口与独立安装包
 
 从最终 ZIP 解压到 `/private/tmp/hoop-final-package/Hoop.app` 后，在画中画中启动，服务由包内 Node 和包内源码运行。源码目录未作为启动路径传入；包中未发现 `.hoop/`、`.codex/` 或任务日志文件。

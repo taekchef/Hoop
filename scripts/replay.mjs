@@ -1,33 +1,79 @@
 #!/usr/bin/env node
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzeDirection, getAnalyzerConfig } from "../src/core/analyzer.mjs";
-import { captureIntent } from "../src/core/mission.mjs";
-import { defaultState } from "../src/core/state.mjs";
+import { getAnalyzerConfig } from "../src/core/analyzer.mjs";
+import { formatReplayReport, runReplaySuite } from "../src/core/replay.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const project = path.resolve(process.env.HOOP_PROJECT_DIR || process.cwd());
-const config = await getAnalyzerConfig(project);
-if (config.mode !== "model" || !config.hasApiKey) {
-  console.error("语义回放未运行：请先在 Hoop 设置中连接观察模型。没有使用假响应代替模型。");
-  process.exitCode = 2;
-} else {
-  const files = fs.readdirSync(path.join(root, "fixtures")).filter((f) => f.endsWith(".json")).sort();
-  let passed = 0;
-  for (const file of files) {
-    const fixture = JSON.parse(fs.readFileSync(path.join(root, "fixtures", file), "utf8"));
-    const state = defaultState(project);
-    captureIntent(state, fixture.intent, "replay", { newTask: true });
-    const evidence = [{ id: "human", role: "human", text: fixture.intent }, { id: "assistant", role: "assistant", text: fixture.direction }];
-    try {
-      const result = await analyzeDirection(project, state, { observed: true, direction: fixture.direction, evidence });
-      const expectedAttention = ["fork", "drift"].includes(fixture.expected);
-      const pass = result.status === fixture.expected || (expectedAttention && ["fork", "drift"].includes(result.status));
-      if (pass) passed++;
-      console.log((pass ? "通过" : "未通过") + " · " + fixture.name + " · " + result.status + (!pass ? " · " + (result.error || result.reason || "未给出原因") : ""));
-    } catch (error) { console.log("检查失败 · " + fixture.name + " · " + error.message); }
+const args = process.argv.slice(2);
+
+let offline = false;
+let record = false;
+let jsonOutput = false;
+let fixturesDir = path.join(root, "fixtures");
+let cassettePath = path.join(root, "fixtures", "cassettes", "replay.json");
+
+for (let i = 0; i < args.length; i++) {
+  const arg = args[i];
+  if (arg === "--offline") {
+    offline = true;
+  } else if (arg === "--record") {
+    record = true;
+  } else if (arg === "--json") {
+    jsonOutput = true;
+  } else if (arg === "--fixtures" && args[i + 1]) {
+    fixturesDir = path.resolve(args[++i]);
+  } else if (arg === "--cassette" && args[i + 1]) {
+    cassettePath = path.resolve(args[++i]);
+  } else if (arg === "--help" || arg === "-h") {
+    console.log([
+      "Usage: node ./scripts/replay.mjs [options]",
+      "",
+      "Options:",
+      "  --offline             Replay recorded cassettes with zero network calls and no API key",
+      "  --record              Record/refresh cassette entries during a live model run",
+      "  --fixtures <dir>      Directory containing fixture JSON files (default: fixtures/)",
+      "  --cassette <file>     Path to cassette JSON file (default: fixtures/cassettes/replay.json)",
+      "  --json                Emit machine-readable JSON summary instead of text report"
+    ].join("\n"));
+    process.exit(0);
+  } else {
+    console.error(`未知参数：${arg}`);
+    process.exit(2);
   }
-  console.log(passed + "/" + files.length + " 真实模型回放通过。");
-  if (passed !== files.length) process.exitCode = 1;
+}
+
+if (offline && record) {
+  console.error("参数冲突：--offline 与 --record 不能同时使用，录制 cassette 需要连接真实模型。");
+  process.exit(2);
+}
+
+const project = path.resolve(process.env.HOOP_PROJECT_DIR || process.cwd());
+
+if (!offline) {
+  const config = await getAnalyzerConfig(project);
+  if (config.mode !== "model" || !config.hasApiKey) {
+    console.error("语义回放未运行：请先在 Hoop 设置中连接观察模型。没有使用假响应代替模型。");
+    process.exitCode = 2;
+    process.exit(2);
+  }
+}
+
+const result = await runReplaySuite({
+  projectDir: project,
+  fixturesDir,
+  cassettePath,
+  offline,
+  record
+});
+
+if (jsonOutput) {
+  const { cassette: _cassette, ...serializable } = result;
+  console.log(JSON.stringify(serializable, null, 2));
+} else {
+  console.log(formatReplayReport(result));
+}
+
+if (!result.passed) {
+  process.exitCode = 1;
 }
