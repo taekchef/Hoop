@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
   <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
@@ -16,12 +17,36 @@
   <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
     <header class="topbar">
       <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
+        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <defs>
+            <linearGradient id="hoopOuterGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#c4b5fd" />
+              <stop offset="55%" stop-color="#818cf8" />
+              <stop offset="100%" stop-color="#7c3aed" />
+            </linearGradient>
+            <linearGradient id="hoopInnerGrad" x1="6" y1="6" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#93c5fd" />
+              <stop offset="55%" stop-color="#60a5fa" />
+              <stop offset="100%" stop-color="#3b82f6" />
+            </linearGradient>
+            <linearGradient id="hoopDriftGrad" x1="6" y1="6" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fcd34d" />
+              <stop offset="55%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#ea580c" />
+            </linearGradient>
+            <linearGradient id="hoopResolvedGrad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#a7f3d0" />
+              <stop offset="55%" stop-color="#34d399" />
+              <stop offset="100%" stop-color="#10b981" />
+            </linearGradient>
+          </defs>
+          <circle class="ring-human" cx="16" cy="16" r="12.5" pathLength="100" transform="rotate(-54 16 16)" />
+          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8.2" pathLength="100" transform="rotate(-54 16 16)" /></g>
+          <circle class="ring-fork-dot" cx="25.2" cy="7.2" r="2.2" />
           <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
+          <g class="ring-alert"><path d="M16 12.2v4.2" /><circle cx="16" cy="19.2" r=".9" /></g>
+          <g class="ring-pending"><circle cx="16" cy="16" r="1.8" /></g>
+          <path class="ring-spark" d="M16 1.5l1.1 2.7 2.7 1.1-2.7 1.1L16 9.1l-1.1-2.7-2.7-1.1 2.7-1.1z" />
           <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
         </svg>
         <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
@@ -49,10 +74,39 @@
         <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
         <div id="directionCard" class="direction-card" hidden>
           <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
+          <div class="fork-visual">
+            <svg class="fork-graph" viewBox="0 0 320 76" fill="none" role="img" aria-label="方向分叉示意图">
+              <defs>
+                <linearGradient id="forkTrunkGrad" x1="12" y1="38" x2="108" y2="38" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="currentColor" stop-opacity="0.25" />
+                  <stop offset="100%" stop-color="currentColor" stop-opacity="0.7" />
+                </linearGradient>
+                <linearGradient id="forkHumanGrad" x1="108" y1="38" x2="216" y2="18" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="currentColor" stop-opacity="0.65" />
+                  <stop offset="100%" stop-color="#818cf8" />
+                </linearGradient>
+                <linearGradient id="forkAgentGrad" x1="108" y1="38" x2="216" y2="58" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="currentColor" stop-opacity="0.65" />
+                  <stop offset="100%" stop-color="#60a5fa" />
+                </linearGradient>
+                <linearGradient id="forkDriftGrad" x1="108" y1="38" x2="216" y2="58" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="currentColor" stop-opacity="0.65" />
+                  <stop offset="100%" stop-color="#f59e0b" />
+                </linearGradient>
+              </defs>
+              <path class="fork-trunk" d="M 12 38 L 108 38" stroke="url(#forkTrunkGrad)" stroke-width="1.75" stroke-linecap="round" />
+              <path class="fork-human-path" d="M 108 38 C 145 38, 164 18, 214 18" stroke="url(#forkHumanGrad)" stroke-width="2" stroke-linecap="round" />
+              <circle class="fork-human-dot" cx="216" cy="18" r="4" />
+              <text class="fork-human-label" x="230" y="22">你的方向</text>
+              <path class="fork-agent-path" d="M 108 38 C 145 38, 164 58, 214 58" stroke="url(#forkAgentGrad)" stroke-width="2" stroke-linecap="round" />
+              <circle class="fork-agent-dot" cx="216" cy="58" r="4" />
+              <text class="fork-agent-label" x="230" y="62">助手方向</text>
+            </svg>
+          </div>
+          <div class="evidence-list" id="decisionEvidence">
+            <div class="evidence evidence-human"><span class="eyebrow"><span class="evidence-dot" aria-hidden="true"></span>你的要求</span><blockquote id="humanDirection"></blockquote></div>
+            <div class="evidence evidence-agent"><span class="eyebrow"><span class="evidence-dot" aria-hidden="true"></span>助手的回复</span><blockquote id="agentDirection"></blockquote></div>
+          </div>
           <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
           <button class="text-button ignore" data-decision="ignore">这次忽略</button>
         </div>

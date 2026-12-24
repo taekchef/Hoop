@@ -4,8 +4,8 @@
   "description": "对照你的要求和 Codex 回复，发现明确冲突时提醒。",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fbfaf7",
-  "theme_color": "#b04a30",
+  "background_color": "#0b0d12",
+  "theme_color": "#818cf8",
   "icons": [
     {
       "src": "hoop-mark.svg",

@@ -96,7 +96,7 @@ function render() {
     text("humanDirection", pending.humanDirection);
     text("agentDirection", pending.agentDirection);
     text("difference", pending.reasons?.[0] || pending.why);
-    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; }
+    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; }
   }
   const receipt = status.receipt;
   if (receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) expanded = false;
