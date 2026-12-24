@@ -60,6 +60,43 @@ export function defaultState(projectDir = process.cwd()) {
   };
 }
 
+export function trimEvidenceWindow(evidence = [], maxItems = 16) {
+  const valid = (Array.isArray(evidence) ? evidence : [])
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const cleaned = { ...item };
+      if (cleaned.priority === "high") cleaned.priority = "high";
+      else delete cleaned.priority;
+      return cleaned;
+    });
+
+  if (valid.length <= maxItems) return valid;
+
+  const indexed = valid.map((item, index) => ({ item, index }));
+  const human = indexed.filter(({ item }) => item.role === "human");
+  const assistant = indexed.filter(({ item }) => item.role === "assistant");
+  const selectedIndices = new Set();
+
+  const add = (entry) => {
+    if (entry) selectedIndices.add(entry.index);
+  };
+
+  add(human[0]);
+  for (const entry of human.slice(-3)) add(entry);
+  for (const entry of assistant.slice(-6)) add(entry);
+
+  const highPriorityHuman = human.filter(
+    ({ item, index }) => item.priority === "high" && !selectedIndices.has(index)
+  );
+  for (const entry of highPriorityHuman.slice(-Math.max(0, maxItems - selectedIndices.size))) {
+    add(entry);
+  }
+
+  return indexed
+    .filter(({ index }) => selectedIndices.has(index))
+    .map(({ item }) => item);
+}
+
 export function sanitizeState(input, projectDir = process.cwd()) {
   const base = defaultState(projectDir);
   const state = input && typeof input === "object" ? input : {};
@@ -80,7 +117,7 @@ export function sanitizeState(input, projectDir = process.cwd()) {
   if (!STANCES.includes(result.stance)) result.stance = "balance";
   result.mission.constraints = uniqueText((result.mission.constraints || []).map((item) => cleanText(item, 260))).slice(0, 12);
   result.alignment.score = result.alignment.score == null ? null : Math.min(1, Math.max(0, Number(result.alignment.score) || 0));
-  result.observation.evidence = (result.observation.evidence || []).slice(-12);
+  result.observation.evidence = trimEvidenceWindow(result.observation.evidence || []);
   result.alignment.reasons = unique((result.alignment.reasons || []).map((item) => cleanText(item, 260))).slice(0, 12);
   result.memory.rules = (result.memory.rules || []).slice(-40);
   result.suppressed = unique((result.suppressed || []).map((item) => cleanText(item, 160))).slice(-40);

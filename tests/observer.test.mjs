@@ -6,6 +6,7 @@ import http from "node:http";
 import test from "node:test";
 import { codexEvent, readCodexEvents, ingestCodexEvents, createCodexObserver } from "../src/integrations/codex-observer.mjs";
 import { getState, checkDirection, configureAnalyzer, decide, setIntent, setMuted } from "../src/core/service.mjs";
+import { sanitizeState } from "../src/core/state.mjs";
 
 const message = (role, text) => ({ type: "response_item", timestamp: new Date().toISOString(), payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
 function workspace(t) {
@@ -213,4 +214,90 @@ test("observer coalesces process replies, checks completion, and resumes known o
   fs.writeFileSync(olderFile, JSON.stringify({ type: "session_meta", payload: { id: "older", cwd: root, source: "vscode" } }) + "\n" + JSON.stringify(message("user", "继续修复旧任务。")) + "\n");
   await eventually(() => getState(root, "older").mission.raw);
   assert.equal(resumed.status().sessions, 2, "an active older task must be discovered without restarting");
+});
+
+test("multi-turn Codex observation retains mid-conversation constraints, corrections, and tail quotes in observed mode", async (t) => {
+  const root = workspace(t);
+  const previous = process.env.HOOP_ANALYZER_API_KEY;
+  process.env.HOOP_ANALYZER_API_KEY = "test-only";
+  t.after(() => {
+    if (previous === undefined) delete process.env.HOOP_ANALYZER_API_KEY;
+    else process.env.HOOP_ANALYZER_API_KEY = previous;
+  });
+
+  let packet;
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    calls++;
+    packet = JSON.parse(JSON.parse(options.body).messages[1].content);
+    return new Response(JSON.stringify({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            status: "drift",
+            score: 0.25,
+            confidence: 0.92,
+            impact: "high",
+            human_quote: "不要引入任何新依赖，必须复用现有组件。",
+            agent_quote: "我打算引入一个新的第三方 UI 库来重写。",
+            reason: "助手试图引入新依赖，违背了第 2 轮明确约束。"
+          })
+        }
+      }]
+    }));
+  });
+
+  await configureAnalyzer(root, { mode: "model", model: "multi-turn-test", endpoint: "https://example.invalid/v1" });
+
+  const longTurn2 = `${"背景说明：这个页面经历了三次改版，当前结构比较紧凑。".repeat(42)} 核心要求：不要引入任何新依赖，必须复用现有组件。`;
+  assert.ok(longTurn2.length > 900);
+
+  const turns = [
+    codexEvent(message("user", "帮我新增一个摘抄本模块。"), "1"),
+    codexEvent(message("assistant", "好的，先分析现有目录结构。"), "2"),
+    codexEvent(message("user", longTurn2), "3"),
+    codexEvent(message("assistant", "明白，我会基于现有组件来实现。"), "4"),
+    codexEvent(message("user", "不对，改用侧边抽屉，不要新建独立页面。"), "5"),
+    codexEvent(message("assistant", "收到，改为侧边抽屉方案。"), "6"),
+    codexEvent(message("user", "把空状态文案也顺手润色一下。"), "7"),
+    codexEvent(message("assistant", "已更新空状态文案。"), "8"),
+    codexEvent(message("user", "继续补齐交互细节。"), "9"),
+    codexEvent(message("assistant", "正在完善交互。"), "10"),
+    codexEvent(message("user", "检查一下键盘快捷键支持。"), "11"),
+    codexEvent(message("assistant", "我打算引入一个新的第三方 UI 库来重写。"), "12")
+  ];
+
+  const state = ingestCodexEvents(root, "multi", { cursor: 12, events: turns });
+  assert.ok(state.mission.constraints.some((c) => c.includes("不要引入任何新依赖")));
+  assert.ok(state.mission.constraints.some((c) => c.includes("侧边抽屉")));
+  assert.match(state.mission.summary, /摘抄本/);
+  assert.match(state.mission.summary, /侧边抽屉/);
+  assert.equal(state.observation.evidence.find((e) => e.id === "3")?.priority, "high");
+  assert.equal(state.observation.evidence.find((e) => e.id === "5")?.priority, "high");
+
+  const checked = await checkDirection(root, {
+    observed: true,
+    direction: "我打算引入一个新的第三方 UI 库来重写。",
+    evidence: state.observation.evidence
+  }, "multi");
+
+  assert.equal(calls, 1);
+  assert.equal(checked.result.status, "drift");
+  assert.ok(checked.state.pendingDecision);
+  assert.ok(packet.human_direction.includes("侧边抽屉"));
+  assert.ok(packet.explicit_constraints.some((c) => c.includes("不要引入任何新依赖")));
+  assert.ok(packet.observed_evidence.some((e) => e.id === "3" && e.text.includes("不要引入任何新依赖，必须复用现有组件。")));
+  assert.ok(packet.observed_evidence.some((e) => e.id === "5"));
+
+  // Legacy .hoop state files without priority fields must sanitize cleanly.
+  const legacy = sanitizeState({
+    observation: {
+      evidence: [
+        { id: "1", role: "human", text: "old turn 1" },
+        { id: "2", role: "assistant", text: "old reply 1" }
+      ]
+    }
+  }, root);
+  assert.equal(legacy.observation.evidence.length, 2);
+  assert.equal(Object.hasOwn(legacy.observation.evidence[0], "priority"), false);
 });

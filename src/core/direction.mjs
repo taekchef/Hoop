@@ -1,4 +1,5 @@
 import { addRule, addTimeline } from "./state.mjs";
+import { getStancePolicy, normalizeStance } from "./stance.mjs";
 import { createHash } from "node:crypto";
 import { clamp, cleanText, makeId, nowIso, unique } from "./utils.mjs";
 
@@ -48,13 +49,15 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
   }
 
   if (["fork", "drift"].includes(status) && !state.muted) {
+    const stance = normalizeStance(state.stance);
+    const policy = getStancePolicy(stance);
+    const lang = useChinese ? "zh" : "en";
     state.pendingDecision = {
       id: makeId("decision"),
       signature,
       kind: status,
-      title: useChinese
-        ? (status === "drift" ? "这个方向可能正在偏离" : "出现了一个值得注意的方向分叉")
-        : (status === "drift" ? "This may be moving away" : "A different direction is forming"),
+      stance,
+      title: policy.copy.titles[lang][status],
       humanDirection: cleanText(analysis.humanSummary, analysis.evidence?.length ? 800 : 220) || state.mission.summary || state.mission.constraints[0] || state.mission.raw,
       agentDirection: cleanText(analysis.agentSummary, analysis.evidence?.length ? 800 : 220) || direction,
       why: why || reasons[0] || "This direction could materially change the result.",
@@ -65,7 +68,7 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
       createdAt: nowIso()
     };
     state.pendingDecision.evidence = analysis.evidence || [];
-    state.pendingDecision.instructions = decisionInstructions(state.pendingDecision);
+    state.pendingDecision.instructions = decisionInstructions(state.pendingDecision, stance);
     addTimeline(state, status, status === "drift" ? "Possible drift noticed" : "Meaningful fork noticed", direction, { score });
   } else {
     if (state.muted && ["fork", "drift"].includes(status)) { state.status = "resolved"; state.alignment.score = null; }
@@ -95,11 +98,13 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
   };
 }
 
-export function decisionInstructions(pending) {
+export function decisionInstructions(pending, stance = pending?.stance) {
   const zh = containsCjk(`${pending.humanDirection} ${pending.agentDirection}`);
+  const policy = getStancePolicy(stance);
+  const templates = policy.copy.instructions[zh ? "zh" : "en"];
   return {
-    stay: zh ? `请按原要求继续：${pending.humanDirection}\n不要采用这个方案：${pending.agentDirection}` : `Follow my original request: ${pending.humanDirection}\nDo not proceed with this approach: ${pending.agentDirection}`,
-    compare: zh ? `请先比较这两个方案的影响，再由我决定。\n原要求：${pending.humanDirection}\n当前方案：${pending.agentDirection}` : `Compare these approaches and let me decide.\nOriginal request: ${pending.humanDirection}\nCurrent approach: ${pending.agentDirection}`
+    stay: templates.stay(pending.humanDirection, pending.agentDirection),
+    compare: templates.compare(pending.humanDirection, pending.agentDirection)
   };
 }
 
@@ -109,7 +114,7 @@ export function recordDecision(state, action, note = "", options = {}) {
   if (!pending) return { state, result: { ok: false, message: "这条提醒已处理。" } };
   if (options.decisionId && options.decisionId !== pending.id) return { state, result: { ok: false, message: "这条提醒已经更新，请查看当前内容。" } };
   if (!["stay", "compare", "ignore"].includes(normalized)) return { state, result: { ok: false, message: "请选择保持原方向、比较或忽略。" } };
-  const guidance = normalized === "ignore" ? "" : String(note || pending.instructions?.[normalized] || decisionInstructions(pending)[normalized]).trim();
+  const guidance = normalized === "ignore" ? "" : String(note || pending.instructions?.[normalized] || decisionInstructions(pending, state.stance)[normalized]).trim();
   if (guidance.length > 4000) return { state, result: { ok: false, message: "纠正内容请控制在 4000 字以内。" } };
   if (normalized === "stay" && options.retainRule === true) addRule(state, note || pending.humanDirection, "human-decision");
   if (normalized === "ignore") state.suppressed = unique([...state.suppressed, pending.signature]).slice(-40);

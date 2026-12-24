@@ -60,3 +60,44 @@ test("the ring distinguishes evidence, in-flight checks, undelivered choices and
   state.status = "unknown";
   assert.equal(view().ring, "unknown");
 });
+
+test("companionStatus reflects stance in quiet/aligned states without overriding high-priority states", () => {
+  const system = { observer: { enabled: true, error: "" } };
+  const config = { mode: "model", hasApiKey: true };
+  const makeState = (stance) => {
+    const state = defaultState("/tmp/hoop-stance-status");
+    state.stance = stance;
+    state.mission.raw = "复用现有组件";
+    state.observation.source = "codex-local";
+    state.status = "aligned";
+    state.alignment.score = 0.92;
+    return state;
+  };
+
+  const followView = companionStatus(makeState("follow"), system, config, true, 1000);
+  const balanceView = companionStatus(makeState("balance"), system, config, true, 1000);
+  const questionView = companionStatus(makeState("question"), system, config, true, 1000);
+  const unknownStanceView = companionStatus(makeState("invalid-stance"), system, config, true, 1000);
+
+  assert.equal(followView.ring, "aligned");
+  assert.equal(balanceView.ring, "aligned");
+  assert.equal(questionView.ring, "aligned");
+  assert.match(followView.detail, /静默跟随/);
+  assert.match(balanceView.detail, /平衡提醒/);
+  assert.match(questionView.detail, /主动发问/);
+  assert.equal(unknownStanceView.detail, balanceView.detail);
+
+  // High-priority states must still take precedence regardless of stance.
+  const paused = makeState("question");
+  paused.muted = true;
+  assert.equal(companionStatus(paused, system, config, true, 1000).ring, "paused");
+
+  const disconnected = makeState("follow");
+  assert.equal(companionStatus(disconnected, system, config, false, 1000).ring, "unknown");
+
+  const manualReceipt = makeState("question");
+  manualReceipt.status = "resolved";
+  manualReceipt.trajectory.updatedAt = "2026-09-06T00:00:00Z";
+  manualReceipt.lastDecision = { id: "r1", at: "2026-09-06T00:00:01Z", delivery: "manual" };
+  assert.equal(companionStatus(manualReceipt, system, config, true, 1000).ring, "awaiting");
+});
