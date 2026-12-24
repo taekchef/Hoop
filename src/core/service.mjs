@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { analyzeDirection, getAnalyzerConfig, loadAnalyzerSettings, saveAnalyzerConfig, testAnalyzer } from "./analyzer.mjs";
+import { analyzeDirection, deleteAnalyzerApiKey, getAnalyzerConfig, loadAnalyzerSettings, saveAnalyzerConfig, testAnalyzer } from "./analyzer.mjs";
 import { captureIntent } from "./mission.mjs";
 import { assessDirection, finishTask, recordDecision } from "./direction.mjs";
 import { addTimeline } from "./state.mjs";
@@ -74,6 +74,10 @@ export function configureAnalyzer(projectDir, input) {
 
 export function verifyAnalyzer(projectDir, input) {
   return testAnalyzer(resolveProjectDir(projectDir), input);
+}
+
+export function clearAnalyzerApiKey(projectDir) {
+  return deleteAnalyzerApiKey(resolveProjectDir(projectDir));
 }
 
 export function decide(projectDir, action, note = "", sessionId = "local", options = {}) {

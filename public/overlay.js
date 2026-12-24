@@ -21,8 +21,12 @@ const changingSessions = new Set();
 const hostName = (host) => ({ codex: "Codex", claude: "Claude Code" }[host] || "编程助手");
 const text = (id, value) => { $(id).textContent = value || ""; };
 
-async function api(url, body) {
-  const response = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", ...(system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}) }, body: JSON.stringify(body) });
+async function api(url, body, method) {
+  const effectiveMethod = method || (body === undefined ? "GET" : "POST");
+  const headers = { ...(system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}) };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const init = effectiveMethod === "GET" ? {} : { method: effectiveMethod, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
+  const response = await fetch(url, init);
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "操作未完成，请重试。");
   return payload;
@@ -141,6 +145,27 @@ async function loadSystem() {
   system = next; renderSystem();
   if (activePanel === "sessionsPanel") await loadSessions();
 }
+function describeKeyStorage(cfg) {
+  if (!cfg) return "";
+  if (cfg.keyStorage === "environment") {
+    const envVar = cfg.keyStorageDetail?.envVar || "环境变量";
+    return `当前通过 ${envVar} 提供密钥，可直接保存设置，无需重复粘贴。`;
+  }
+  if (cfg.keyStorage === "keychain") return "密钥保存在这台 Mac 的钥匙串中，不写入项目文件夹。";
+  if (cfg.keyStorage === "secret-service") return "密钥保存在本机系统密钥环（Secret Service）中，不写入项目文件夹。";
+  if (cfg.keyStorage === "dpapi") return "密钥通过 Windows DPAPI 加密保存在当前用户配置目录中，不写入项目文件夹。";
+  if (cfg.keyStorage === "file") return "当前系统未启用密钥环，密钥将以 0600 权限保存在当前用户配置目录中，不写入项目文件夹。";
+  return "当前系统密钥存储不可用，且用户配置目录不可写。请检查目录权限，或设置 HOOP_ANALYZER_API_KEY、DEEPSEEK_API_KEY 或 OPENAI_API_KEY 环境变量。";
+}
+function renderModelKeyState() {
+  if (!config) return;
+  $("analyzerKey").placeholder = config.keyStorage === "environment"
+    ? "已由环境变量提供；留空将直接使用"
+    : config.hasApiKey ? "已保存；留空表示不修改" : "填写此接口的密钥";
+  text("keyStorage", describeKeyStorage(config));
+  $("clearKey").hidden = !config.hasStoredApiKey;
+  sizeNative();
+}
 async function openModel(start = false) {
   if (system.project.needsSelection) { await openProject(); return; }
   try {
@@ -153,8 +178,7 @@ async function openModel(start = false) {
     $("analyzerEndpoint").value = preset ? "https://api.deepseek.com" : config.endpoint;
     $("analyzerModel").value = preset ? "deepseek-v4-flash" : config.model;
     $("analyzerKey").value = "";
-    $("analyzerKey").placeholder = config.hasApiKey ? "已保存；留空表示不修改" : "填写此接口的密钥";
-    text("keyStorage", config.keyStorage === "keychain" ? "密钥保存在这台 Mac 的钥匙串中。" : "本系统通过 HOOP_ANALYZER_API_KEY 环境变量提供密钥。");
+    renderModelKeyState();
     text("analyzerStatus", "");
     text("saveModel", start ? "连接并开始观察" : "连接并保存");
     text("modelScope", `${system.project.name} · 使用自己的密钥，按实际用量付费。${start ? "开始后会发送本项目的有限任务摘录。" : "只在已开启观察的项目中检查。"}`);
@@ -258,7 +282,24 @@ $("modelProvider").onchange = () => {
   $("analyzerModel").value = preset ? "deepseek-v4-flash" : "";
   $("analyzerKey").value = ""; text("analyzerStatus", ""); sizeNative();
 };
+async function clearStoredKey() {
+  if (busy) return;
+  busy = true;
+  const controls = [...$("analyzerPanel").querySelectorAll("button, input, select"), $("settingsButton"), $("statusButton")];
+  controls.forEach((control) => { control.disabled = true; });
+  text("analyzerStatus", "正在清除密钥…");
+  try {
+    config = await api("/api/analyzer/key", undefined, "DELETE");
+    $("analyzerKey").value = "";
+    renderModelKeyState();
+    text("analyzerStatus", "");
+    renderSystem();
+    toast("已清除保存的密钥。");
+  } catch (e) { text("analyzerStatus", e.message); }
+  finally { busy = false; controls.forEach((control) => { control.disabled = false; }); }
+}
 $("analyzerForm").onsubmit = (event) => { event.preventDefault(); void saveModel(); };
+$("clearKey").onclick = () => void clearStoredKey();
 $("quickPause").onclick = () => void toggleObserver(!system.observer.enabled);
 $("resumeTask").onclick = async () => { try { state = await api("/api/mute", { session_id: state.session.id, muted: false }); render(); toast("已继续观察此任务。"); } catch (e) { toast(e.message); } };
 $("retryCheck").onclick = async () => {

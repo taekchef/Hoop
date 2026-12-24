@@ -61,4 +61,53 @@ test("companion keeps the selected task and rejects stale or cross-site decision
   assert.equal((await fetch(base + "/api/state").then((r) => r.json())).session.id, "a");
   assert.equal((await post("/api/mute", { session_id: "missing", muted: true })).status, 400);
   assert.equal((await fetch(base + "/api/observer", { method: "POST", headers: { "content-type": "application/json", "x-hoop-project": encodeURIComponent("/another-project") }, body: JSON.stringify({ enabled: true }) })).status, 409);
+  assert.equal((await fetch(base + "/api/analyzer/key", { method: "DELETE", headers: { "x-hoop-project": encodeURIComponent("/another-project") } })).status, 409);
+});
+
+test("analyzer API saves and deletes model API key cleanly via HTTP endpoints", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "hoop-server-key-")));
+  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-server-cfg-"));
+  const savedEnv = {
+    HOOP_CONFIG_DIR: process.env.HOOP_CONFIG_DIR,
+    HOOP_ANALYZER_API_KEY: process.env.HOOP_ANALYZER_API_KEY,
+    DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY
+  };
+  process.env.HOOP_CONFIG_DIR = configDir;
+  delete process.env.HOOP_ANALYZER_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+
+  const { server } = createHoopServer({ projectDir: root });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(configDir, { recursive: true, force: true });
+  });
+
+  const base = "http://127.0.0.1:" + server.address().port;
+  const saveRes = await fetch(base + "/api/analyzer", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-hoop-project": encodeURIComponent(root) },
+    body: JSON.stringify({ mode: "model", endpoint: "https://api.deepseek.com", model: "deepseek-v4-flash", apiKey: "sk-http-test-key" })
+  });
+  assert.equal(saveRes.status, 200);
+  const saved = await saveRes.json();
+  assert.equal(saved.hasApiKey, true);
+  assert.equal(saved.hasStoredApiKey, true);
+
+  const delRes = await fetch(base + "/api/analyzer/key", {
+    method: "DELETE",
+    headers: { "x-hoop-project": encodeURIComponent(root) }
+  });
+  assert.equal(delRes.status, 200);
+  const cleared = await delRes.json();
+  assert.equal(cleared.hasApiKey, false);
+  assert.equal(cleared.hasStoredApiKey, false);
 });

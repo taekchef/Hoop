@@ -1,12 +1,15 @@
-import { execFile } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 import { cleanText } from "./utils.mjs";
 import { usageReport, recordModelUsage, startModelRequest } from "./usage.mjs";
+import { defaultCredentialAdapter, keychainAccount } from "./credentials.mjs";
 
-const execFileAsync = promisify(execFile);
+let credentialAdapter = defaultCredentialAdapter;
+
+export function setCredentialAdapter(adapter) {
+  credentialAdapter = adapter || defaultCredentialAdapter;
+}
+
 const DEFAULTS = {
   mode: "host-assisted",
   endpoint: "https://api.openai.com/v1",
@@ -16,10 +19,6 @@ const DEFAULTS = {
 
 function settingsPath(projectDir) {
   return path.join(projectDir, ".hoop", "analyzer.json");
-}
-
-function keychainAccount(projectDir) {
-  return crypto.createHash("sha256").update(path.resolve(projectDir)).digest("hex").slice(0, 20);
 }
 
 function sanitizeSettings(value = {}) {
@@ -32,7 +31,12 @@ function sanitizeSettings(value = {}) {
 }
 
 function validateEndpoint(endpoint) {
-  const url = new URL(endpoint);
+  let url;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw new Error("接口地址格式不正确，请填写完整的 HTTPS 地址（本机服务可使用 HTTP）。");
+  }
   if (url.username || url.password || url.search || url.hash || (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) {
     throw new Error("接口地址需要 HTTPS；本机服务可使用 HTTP。地址中不要包含密钥或参数。");
   }
@@ -47,47 +51,119 @@ export function loadAnalyzerSettings(projectDir) {
   }
 }
 
-async function readApiKey(projectDir) {
-  if (process.env.HOOP_ANALYZER_API_KEY) return process.env.HOOP_ANALYZER_API_KEY;
-  if (process.platform !== "darwin") return "";
+function endpointHostname(endpoint) {
   try {
-    const { stdout } = await execFileAsync("/usr/bin/security", [
-      "find-generic-password", "-w", "-s", "com.taekchef.Hoop.analyzer", "-a", keychainAccount(projectDir)
-    ]);
-    return stdout.trim();
+    return new URL(endpoint).hostname.toLowerCase();
   } catch {
     return "";
   }
 }
 
-async function writeApiKey(projectDir, apiKey) {
-  if (!apiKey) return;
-  if (process.platform !== "darwin") throw new Error("Set HOOP_ANALYZER_API_KEY on this system instead of storing the key in a file.");
-  try {
-    await execFileAsync("/usr/bin/security", [
-      "add-generic-password", "-U", "-s", "com.taekchef.Hoop.analyzer", "-a", keychainAccount(projectDir), "-w", apiKey
-    ]);
-  } catch {
-    // execFile errors include command arguments, including the key.
-    throw new Error("密钥未能保存到 Mac 钥匙串，设置未更改。");
+function readEnvApiKey(endpoint, { includeUnconfiguredProviders = false } = {}) {
+  const explicit = cleanText(process.env.HOOP_ANALYZER_API_KEY || "", 1000);
+  if (explicit) return { key: explicit, envVar: "HOOP_ANALYZER_API_KEY" };
+
+  const host = endpointHostname(endpoint);
+  if (host === "api.deepseek.com") {
+    const deepseek = cleanText(process.env.DEEPSEEK_API_KEY || "", 1000);
+    if (deepseek) return { key: deepseek, envVar: "DEEPSEEK_API_KEY" };
+    return { key: "", envVar: "" };
   }
+
+  const openai = cleanText(process.env.OPENAI_API_KEY || "", 1000);
+  if (openai) return { key: openai, envVar: "OPENAI_API_KEY" };
+
+  if (includeUnconfiguredProviders && host === "api.openai.com") {
+    const deepseek = cleanText(process.env.DEEPSEEK_API_KEY || "", 1000);
+    if (deepseek) return { key: deepseek, envVar: "DEEPSEEK_API_KEY" };
+  }
+
+  return { key: "", envVar: "" };
+}
+
+async function readApiKey(projectDir, endpoint) {
+  const targetEndpoint = endpoint ?? loadAnalyzerSettings(projectDir).endpoint;
+  const envKey = readEnvApiKey(targetEndpoint);
+  if (envKey.key) return envKey.key;
+  const stored = await credentialAdapter.read(keychainAccount(projectDir));
+  return stored.secret || "";
+}
+
+async function writeApiKey(projectDir, apiKey) {
+  if (!apiKey) return null;
+  return credentialAdapter.write(keychainAccount(projectDir), apiKey);
+}
+
+async function validateAnalyzerRequest(projectDir, input, { requireWritableStorage = false } = {}) {
+  const current = loadAnalyzerSettings(projectDir);
+  const settings = input ? sanitizeSettings({ ...current, ...input }) : current;
+  const apiKey = cleanText(input?.apiKey || "", 1000);
+
+  if (settings.mode === "model") {
+    if (!settings.endpoint || !settings.model) {
+      throw new Error("独立模型需要填写接口地址和模型名。");
+    }
+    validateEndpoint(settings.endpoint);
+    if (input && !input.clearApiKey && settings.endpoint !== current.endpoint && !apiKey && !readEnvApiKey(settings.endpoint).key) {
+      throw new Error("更换接口时，请填写该接口的密钥。");
+    }
+    if (apiKey && requireWritableStorage) {
+      await credentialAdapter.ensureWritable();
+    }
+  } else if (settings.endpoint) {
+    validateEndpoint(settings.endpoint);
+  }
+
+  return { current, settings, apiKey };
 }
 
 export async function getAnalyzerConfig(projectDir) {
   const settings = loadAnalyzerSettings(projectDir);
-  return { ...settings, hasApiKey: Boolean(await readApiKey(projectDir)), keyStorage: process.platform === "darwin" ? "keychain" : "environment", usage: usageReport(projectDir) };
+  const includeUnconfiguredProviders = !settings.model;
+  const envKey = readEnvApiKey(settings.endpoint, { includeUnconfiguredProviders });
+  const stored = await credentialAdapter.read(keychainAccount(projectDir));
+  const storageInfo = await credentialAdapter.inspect();
+  const hasStoredApiKey = Boolean(stored.secret);
+  const hasApiKey = Boolean(envKey.key || stored.secret);
+  const keyStorage = envKey.key
+    ? "environment"
+    : (stored.source !== "none" ? stored.source : storageInfo.backend);
+
+  return {
+    ...settings,
+    hasApiKey,
+    hasStoredApiKey,
+    keyStorage,
+    keyStorageDetail: {
+      backend: storageInfo.backend,
+      source: envKey.key ? "environment" : stored.source,
+      envVar: envKey.envVar,
+      writable: storageInfo.writable
+    },
+    usage: usageReport(projectDir)
+  };
+}
+
+export async function deleteAnalyzerApiKey(projectDir) {
+  await credentialAdapter.delete(keychainAccount(projectDir));
+  return getAnalyzerConfig(projectDir);
 }
 
 export async function saveAnalyzerConfig(projectDir, input = {}) {
-  const settings = sanitizeSettings({ ...loadAnalyzerSettings(projectDir), ...input });
-  if (settings.mode === "model" && (!settings.endpoint || !settings.model)) {
-    throw new Error("独立模型需要填写接口地址和模型名。");
+  if (input.clearApiKey) {
+    await credentialAdapter.delete(keychainAccount(projectDir));
+    const hasSettingsUpdate = ["mode", "endpoint", "model", "timeoutMs"].some((key) => input[key] !== undefined);
+    if (!hasSettingsUpdate) return getAnalyzerConfig(projectDir);
   }
-  validateEndpoint(settings.endpoint);
-  if (settings.mode === "model" && settings.endpoint !== loadAnalyzerSettings(projectDir).endpoint && !input.apiKey && !process.env.HOOP_ANALYZER_API_KEY) {
-    throw new Error("更换接口时，请填写该接口的密钥。");
+
+  const { settings, apiKey } = await validateAnalyzerRequest(projectDir, input, {
+    requireWritableStorage: !input.clearApiKey && Boolean(cleanText(input?.apiKey || "", 1000))
+  });
+
+  if (!input.clearApiKey && apiKey) {
+    await writeApiKey(projectDir, apiKey);
   }
-  await writeApiKey(projectDir, cleanText(input.apiKey || "", 1000));
+
   fs.mkdirSync(path.dirname(settingsPath(projectDir)), { recursive: true });
   const temporary = `${settingsPath(projectDir)}.tmp-${process.pid}`;
   fs.writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
@@ -199,7 +275,7 @@ export async function analyzeDirection(projectDir, state, proposal) {
   const config = loadAnalyzerSettings(projectDir);
   if (proposal.observed && config.mode !== "model") return { source: "unconfigured", status: "unknown", error: "尚未连接观察模型；已读取任务，尚未进行语义检查。" };
   if (config.mode !== "model") return hostAssistedAnalysis(proposal);
-  const apiKey = await readApiKey(projectDir);
+  const apiKey = await readApiKey(projectDir, config.endpoint);
   const evidence = compactEvidence(proposal.evidence);
   const result = await meteredAnalysis(projectDir, { ...config, signal: proposal.signal }, apiKey, {
     ...(!proposal.observed ? { human_direction: cleanText(state.mission.raw, 2200), explicit_constraints: state.mission.constraints } : {}),
@@ -227,10 +303,12 @@ export async function analyzeDirection(projectDir, state, proposal) {
 }
 
 export async function testAnalyzer(projectDir, input) {
-  const config = input ? sanitizeSettings({ ...loadAnalyzerSettings(projectDir), ...input }) : loadAnalyzerSettings(projectDir);
-  if (input && config.endpoint !== loadAnalyzerSettings(projectDir).endpoint && !input.apiKey && !process.env.HOOP_ANALYZER_API_KEY) throw new Error("更换接口时，请填写该接口的密钥。");
+  const { settings: config, apiKey: inputKey } = await validateAnalyzerRequest(projectDir, input, {
+    requireWritableStorage: Boolean(cleanText(input?.apiKey || "", 1000))
+  });
   if (config.mode !== "model") return { ok: true, mode: "host-assisted" };
-  const result = await meteredAnalysis(projectDir, config, input?.apiKey || await readApiKey(projectDir), {
+  const apiKey = inputKey || await readApiKey(projectDir, config.endpoint);
+  const result = await meteredAnalysis(projectDir, config, apiKey, {
     human_direction: "Keep the change small and reversible.",
     explicit_constraints: ["Do not create a second system."],
     proposed_agent_direction: "Reuse the existing component with a small reversible edit.",
