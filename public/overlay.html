@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#E6E7E9" />
   <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
@@ -13,95 +13,275 @@
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
-      <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
-          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
-          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
-        </svg>
-        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
+  <main class="companion" id="companion" data-mode="idle" data-state="dormant" data-compact="true" aria-label="Hoop 精密桌面仪器">
+    <!-- CNC 阳极氧化铝机身定位微螺丝 -->
+    <span class="micro-screw screw-tl" aria-hidden="true"></span>
+    <span class="micro-screw screw-tr" aria-hidden="true"></span>
+    <span class="micro-screw screw-bl" aria-hidden="true"></span>
+    <span class="micro-screw screw-br" aria-hidden="true"></span>
+
+    <!-- 右上角点阵式微扬声器孔（仅在 drift 大模块显示） -->
+    <div class="speaker-matrix" id="speakerMatrix" aria-hidden="true">
+      <span class="speaker-dot"></span><span class="speaker-dot"></span><span class="speaker-dot"></span><span class="speaker-dot"></span><span class="speaker-dot"></span>
+      <span class="speaker-dot"></span><span class="speaker-dot"></span><span class="speaker-dot"></span><span class="speaker-dot"></span><span class="speaker-dot"></span>
+    </div>
+
+    <!-- 状态 1：IDLE（轨道正常，200×38px） -->
+    <section class="console-bar idle-bar" id="idleBar" aria-label="轨道状态">
+      <button class="oled-cavity oled-idle-btn" id="statusButton" type="button" aria-expanded="false" aria-controls="mainView">
+        <span class="idle-gauge-group">
+          <svg class="oled-ruler-mini" id="idleRuler" viewBox="0 0 18 12" width="18" height="12" fill="none" aria-hidden="true">
+            <line x1="1" y1="6" x2="17" y2="6" stroke="#45484D" stroke-width="1" shape-rendering="crispEdges" />
+            <line x1="3" y1="4" x2="3" y2="8" stroke="#6B7280" stroke-width="1" shape-rendering="crispEdges" />
+            <line id="idleRulerCenter" x1="9" y1="2" x2="9" y2="10" stroke="#F5F7FA" stroke-width="1" shape-rendering="crispEdges" />
+            <line x1="15" y1="4" x2="15" y2="8" stroke="#6B7280" stroke-width="1" shape-rendering="crispEdges" />
+          </svg>
+          <span class="oled-angle tabular" id="idleAngle">0°</span>
+        </span>
+        <span class="oled-idle-label" id="idleStatusText">轨道正常</span>
       </button>
-      <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
-        <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      <button class="etched-brand" id="settingsButton" type="button" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">HOOP</button>
+    </section>
+
+    <!-- 状态 2：SETUP（待机/未绑定，276×42px） -->
+    <section class="console-bar setup-bar" id="setupBar" hidden aria-label="未绑定项目">
+      <button class="oled-cavity oled-setup-screen" id="setupScreenButton" type="button" aria-label="展开设置">
+        <span class="standby-pixel" aria-hidden="true"></span>
+        <span class="oled-setup-text" id="setupStandbyText">未绑定项目 · STANDBY</span>
       </button>
-    </header>
-    <div id="mainView" class="main-view" hidden>
-      <section id="setupView" hidden>
-        <h1>连接 Codex</h1>
-        <p class="intro">选择项目，连接一个用于检查的模型。</p>
-        <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
-        <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
-        <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
-        <button class="primary wide" id="startObserver">连接模型并开始</button>
-      </section>
-      <section id="taskView" hidden>
-        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
-        <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
-        <p class="status-detail" id="statusDetail" role="status"></p>
-        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
-        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
-        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
-        <div id="directionCard" class="direction-card" hidden>
-          <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+      <span class="key-well key-well-compact">
+        <button class="keycap keycap-grey keycap-setup" id="setupActionKey" type="button">选项目</button>
+      </span>
+    </section>
+
+    <!-- 状态 3：DRIFT（偏离告警，436×168px 视觉焦点） -->
+    <section class="drift-module" id="driftModule" hidden aria-label="方向偏离告警">
+      <div class="oled-cavity oled-drift-screen">
+        <div class="oled-drift-head">
+          <span class="oled-drift-tag" id="driftTag">DRIFT · hoop</span>
+          <div class="oled-scale-wrap">
+            <svg class="oled-scale-svg" id="driftScaleSvg" viewBox="0 0 156 14" width="156" height="14" fill="none" aria-hidden="true">
+              <line x1="0" y1="8" x2="156" y2="8" stroke="#2B2D30" stroke-width="1" shape-rendering="crispEdges" />
+              <line x1="18" y1="5" x2="18" y2="11" stroke="#45484D" stroke-width="1" shape-rendering="crispEdges" />
+              <line x1="38" y1="5" x2="38" y2="11" stroke="#45484D" stroke-width="1" shape-rendering="crispEdges" />
+              <line x1="58" y1="5" x2="58" y2="11" stroke="#45484D" stroke-width="1" shape-rendering="crispEdges" />
+              <line x1="78" y1="3" x2="78" y2="13" stroke="#71717A" stroke-width="1" shape-rendering="crispEdges" />
+              <line x1="98" y1="5" x2="98" y2="11" stroke="#45484D" stroke-width="1" shape-rendering="crispEdges" />
+              <line x1="118" y1="5" x2="118" y2="11" stroke="#45484D" stroke-width="1" shape-rendering="crispEdges" />
+              <line x1="138" y1="5" x2="138" y2="11" stroke="#45484D" stroke-width="1" shape-rendering="crispEdges" />
+              <polygon id="driftPointer" points="124,1 129,7 119,7" fill="#FF5500" />
+            </svg>
+            <span class="oled-drift-deg tabular" id="driftAngle">+32°</span>
+            <button class="oled-dismiss-dot" id="driftDismissBtn" type="button" data-decision="ignore" aria-label="忽略此次提醒" title="忽略此次提醒">×</button>
+          </div>
         </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
-        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
+        <div class="oled-drift-title" id="difference">偏离原定目标：正在修改非测试文件</div>
+        <div class="oled-drift-diff" id="driftDiffLine">
+          <span class="diff-orig" id="driftOrigText">原定：仅补齐单测</span>
+          <span class="diff-arrow" aria-hidden="true">→</span>
+          <span class="diff-curr" id="driftCurrText">当前：改动 config.mjs</span>
+        </div>
+      </div>
+
+      <!-- 展开对比腔体（点击 [2] 对比时显示） -->
+      <div class="oled-cavity oled-compare-drawer" id="compareDrawer" hidden>
+        <div class="compare-block">
+          <span class="compare-eyebrow">原定要求 · HUMAN</span>
+          <blockquote id="humanDirection"></blockquote>
+        </div>
+        <div class="compare-divider" aria-hidden="true"></div>
+        <div class="compare-block">
+          <span class="compare-eyebrow compare-eyebrow-alert">当前偏离 · AGENT</span>
+          <blockquote id="agentDirection"></blockquote>
+        </div>
+      </div>
+
+      <!-- 底部三枚实体物理键帽 -->
+      <div class="keycap-row" id="driftKeyRow">
+        <div class="key-well">
+          <button class="keycap keycap-orange" id="keyPullBack" type="button" data-decision="stay">[1] 拉回</button>
+        </div>
+        <div class="key-well">
+          <button class="keycap keycap-grey" id="keyCompare" type="button" data-action="compare">[2] 对比</button>
+        </div>
+        <div class="key-well">
+          <button class="keycap keycap-charcoal" id="keyInstruct" type="button" data-action="instruct">[3] 说一句</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 状态 4：DRIFT-INPUT（微调指令条，436×54px） -->
+    <section class="console-bar input-bar" id="driftInputBar" hidden aria-label="微调指令输入">
+      <form class="steer-form" id="steerForm" autocomplete="off">
+        <div class="oled-cavity oled-input-cavity">
+          <span class="oled-cursor" aria-hidden="true"></span>
+          <input class="oled-steer-input" id="steerInput" type="text" placeholder="告诉 Agent 怎么调整…" aria-label="微调指令" />
+        </div>
+        <div class="input-key-group">
+          <span class="key-well key-well-compact">
+            <button class="keycap keycap-orange keycap-enter" id="keySubmitSteer" type="submit" aria-label="发送指令">[↵]</button>
+          </span>
+          <span class="key-well key-well-compact">
+            <button class="keycap keycap-charcoal keycap-esc" id="keyCancelSteer" type="button" aria-label="取消">[ESC]</button>
+          </span>
+        </div>
+      </form>
+    </section>
+
+    <!-- 状态 5：RESOLVED（已回正，216×38px） -->
+    <section class="console-bar resolved-bar" id="resolvedBar" hidden aria-label="已回到轨道">
+      <button class="oled-cavity oled-resolved-btn" id="resolvedButton" type="button" aria-label="查看回正回执">
+        <svg class="oled-check-svg" viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+          <path d="M2.2 6.2L4.9 8.8L9.8 3.4" stroke="#3D8B5E" stroke-width="1.5" stroke-linecap="square" />
+        </svg>
+        <span class="oled-resolved-text" id="resolvedStatusText">已回到轨道 · 0°</span>
+      </button>
+    </section>
+
+    <!-- 展开详情视图（任务状态 / 连接设置） -->
+    <div id="mainView" class="hw-drawer" hidden>
+      <div class="hw-drawer-header">
+        <span class="hw-drawer-code" id="drawerHeaderCode">HOOP // TELEMETRY</span>
+        <div class="hw-drawer-actions">
+          <button class="hw-mini-key" id="drawerSettingsBtn" type="button">设置</button>
+          <button class="hw-mini-key" id="collapseButton" type="button">收起</button>
+        </div>
+      </div>
+
+      <section id="setupView" hidden>
+        <div class="oled-cavity oled-panel-screen">
+          <div class="oled-kicker">SETUP // STANDBY</div>
+          <h1 class="oled-heading">连接 Codex</h1>
+          <p class="oled-copy">选择项目，连接一个用于检查的模型。</p>
+        </div>
+        <div class="hw-list">
+          <div class="setup-row"><span>工作项目</span><button class="hw-row-btn" id="chooseProject" type="button"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
+          <div class="setup-row"><span>检查模型</span><button class="hw-row-btn" id="setupModel" type="button"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
+        </div>
+        <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
+        <div class="key-well"><button class="keycap keycap-orange wide" id="startObserver" type="button">连接模型并开始</button></div>
+      </section>
+
+      <section id="taskView" hidden>
+        <div class="oled-cavity oled-panel-screen">
+          <div class="section-label"><span id="taskHost">当前任务</span><button class="oled-link-btn" id="sessionsButton" type="button">观察任务</button></div>
+          <h2 class="task-status" id="taskStatus" aria-live="polite">轨道正常</h2>
+          <p class="status-detail" id="statusDetail" role="status"></p>
+          <div class="oled-inline-actions">
+            <button class="oled-action-link" id="connectModel" type="button" hidden>连接检查模型</button>
+            <button class="oled-action-link" id="retryCheck" type="button" hidden>重新检查这条回复</button>
+            <button class="oled-action-link" id="resumeTask" type="button" hidden>继续观察此任务</button>
+          </div>
+          <section id="receipt" class="receipt" hidden aria-live="polite">
+            <strong id="receiptTitle"></strong>
+            <p id="receiptDetail"></p>
+            <details id="receiptGuidance" hidden>
+              <summary>查看纠正内容</summary>
+              <p id="confirmedGuidance"></p>
+            </details>
+            <button class="oled-action-link" id="copyAgain" type="button" hidden>复制纠正内容</button>
+          </section>
+        </div>
+        <div class="task-footer">
+          <button class="hw-mini-key" id="quickPause" type="button">暂停观察</button>
+          <span class="tabular" id="lastSeen"></span>
+          <span class="hw-meta-title" id="statusTitle" hidden>Hoop</span>
+          <span class="hw-meta-title" id="contextLabel" hidden></span>
+        </div>
       </section>
     </div>
-    <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
-      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
-      <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
-      <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
-      <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
-      <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
-      <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
+
+    <!-- 硬件设置面板 -->
+    <section class="panel hw-drawer" id="settingsPanel" hidden aria-labelledby="settingsTitle">
+      <header class="panel-heading">
+        <div>
+          <span class="hw-drawer-code">UNIT // CONFIG</span>
+          <h1 id="settingsTitle">设置</h1>
+        </div>
+        <button class="hw-mini-key" type="button" data-close>完成</button>
+      </header>
+      <div class="hw-list">
+        <button class="settings-entry" id="projectEntry" type="button"><span>观察项目<strong id="projectSummary"></strong></span><span class="hw-tag">更换</span></button>
+        <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
+        <button class="settings-entry" id="tasksEntry" type="button"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span class="hw-tag">管理</span></button>
+        <button class="settings-entry" id="analyzerEntry" type="button"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span class="hw-tag">更改</span></button>
+      </div>
+      <details class="usage-settings">
+        <summary>用量与费用 <span class="tabular" id="usageSummary">今日尚未检查</span></summary>
         <p class="field-note" id="usageDetails"></p>
         <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
         <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
       </details>
-      <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
-      <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
+      <details class="advanced">
+        <summary>数据与隐私</summary>
+        <p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p>
+        <p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p>
+      </details>
+      <button class="hw-mini-key quit-button" id="quitNative" type="button" hidden>退出 Hoop</button>
     </section>
-    <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
-      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
+
+    <!-- 项目选择器面板 -->
+    <section class="panel hw-drawer" id="projectPanel" hidden aria-labelledby="projectTitle">
+      <header class="panel-heading">
+        <div>
+          <span class="hw-drawer-code">PROJECT // BIND</span>
+          <h1 id="projectTitle">观察项目</h1>
+        </div>
+        <button class="hw-mini-key" type="button" data-close>取消</button>
+      </header>
       <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
       <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
-      <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
-      <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
+      <div class="key-well" id="nativePickerWrap" hidden><button type="button" id="nativePicker" class="keycap keycap-grey wide">选择其他文件夹…</button></div>
+      <form id="projectForm">
+        <details id="projectPathDetails">
+          <summary>填写文件夹路径</summary>
+          <label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label>
+          <div class="key-well"><button class="keycap keycap-orange wide" type="submit">使用这个项目</button></div>
+        </details>
+        <output id="projectError" role="status"></output>
+      </form>
     </section>
-    <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
-      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
+
+    <!-- 检查模型面板 -->
+    <section class="panel hw-drawer" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
+      <header class="panel-heading">
+        <div>
+          <span class="hw-drawer-code">ANALYZER // LINK</span>
+          <h1 id="analyzerTitle">连接检查模型</h1>
+        </div>
+        <button class="hw-mini-key" type="button" data-close>返回</button>
+      </header>
       <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
       <form id="analyzerForm">
         <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
-        <div id="customModel" hidden><label>接口地址<input id="analyzerEndpoint" type="url" required spellcheck="false" /></label><label>模型名称<input id="analyzerModel" required spellcheck="false" /></label></div>
+        <div id="customModel" hidden>
+          <label>接口地址<input id="analyzerEndpoint" type="url" required spellcheck="false" /></label>
+          <label>模型名称<input id="analyzerModel" required spellcheck="false" /></label>
+        </div>
         <label>API 密钥<input id="analyzerKey" type="password" autocomplete="off" /></label>
         <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
         <p class="field-note" id="keyStorage"></p>
         <output id="analyzerStatus" role="status"></output>
-        <button class="primary wide" id="saveModel" type="submit">连接并保存</button>
+        <div class="key-well"><button class="keycap keycap-orange wide" id="saveModel" type="submit">连接并保存</button></div>
         <p class="setup-footnote">连接测试使用固定示例。</p>
       </form>
     </section>
-    <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
-      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
+
+    <!-- 观察任务面板 -->
+    <section class="panel hw-drawer" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
+      <header class="panel-heading">
+        <div>
+          <span class="hw-drawer-code">SESSIONS // TRACK</span>
+          <h1 id="sessionsTitle">观察任务</h1>
+        </div>
+        <button class="hw-mini-key" type="button" data-close>返回</button>
+      </header>
       <p class="panel-intro" id="sessionsScope"></p>
-      <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
+      <button class="settings-entry" id="followTasks" type="button"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span class="hw-tag" id="followState"></span></button>
       <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
       <div id="sessionList"></div>
     </section>
+
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
   <script type="module" src="./overlay.js"></script>
