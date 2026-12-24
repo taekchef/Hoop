@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 
 @interface WKWebView (HoopTransparent)
@@ -24,6 +25,7 @@
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property(strong) NSPanel *window;
 @property(strong) WKWebView *webView;
+@property(strong) NSView *surfaceView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
 @property(copy) NSString *rootDir;
@@ -36,6 +38,9 @@
 @property BOOL loadedHoop;
 @property BOOL terminating;
 @property BOOL needsSelection;
+@property BOOL topDocked;
+@property BOOL programmaticMove;
+@property CGFloat currentCornerRadius;
 @end
 
 @implementation HoopAppDelegate
@@ -64,6 +69,8 @@
   NSString *initialProject = [self option:@"--project"] ?: savedProject;
   self.needsSelection = !(initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject]);
   self.projectDir = initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject] ? initialProject : NSHomeDirectory();
+  self.topDocked = YES;
+  self.currentCornerRadius = 20.0;
   [self makeStatusItem];
   [self makeWindow];
   [self startServer];
@@ -111,11 +118,38 @@
 }
 
 - (void)windowDidMove:(NSNotification *)notification {
+  if (self.programmaticMove) return;
+  NSScreen *screen = self.window.screen ?: NSScreen.mainScreen;
+  if (screen) {
+    CGFloat distanceFromTop = fabs(NSMaxY(screen.frame) - NSMaxY(self.window.frame));
+    if (distanceFromTop <= 18.0) {
+      self.topDocked = YES;
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:@"HoopTopRight"];
+      [self applyNotchCornerMask:self.currentCornerRadius topDocked:YES];
+      return;
+    }
+  }
+  self.topDocked = NO;
+  [self applyNotchCornerMask:self.currentCornerRadius topDocked:NO];
   [NSUserDefaults.standardUserDefaults setObject:NSStringFromPoint(NSMakePoint(NSMaxX(self.window.frame), NSMaxY(self.window.frame))) forKey:@"HoopTopRight"];
 }
 
+- (void)applyNotchCornerMask:(CGFloat)radius topDocked:(BOOL)docked {
+  self.currentCornerRadius = radius;
+  if (!self.surfaceView) return;
+  self.surfaceView.wantsLayer = YES;
+  self.surfaceView.layer.masksToBounds = YES;
+  self.surfaceView.layer.cornerRadius = radius;
+  self.surfaceView.layer.maskedCorners = docked
+    ? (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner)
+    : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner);
+  if ([self.surfaceView respondsToSelector:@selector(setCornerRadius:)]) {
+    [(id)self.surfaceView setCornerRadius:radius];
+  }
+}
+
 - (void)makeWindow {
-  NSSize size = NSMakeSize(280, 76);
+  NSSize size = NSMakeSize(210, 34);
   self.window = [[HoopPanel alloc]
     initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
@@ -124,18 +158,18 @@
   self.window.title = @"Hoop";
   self.window.backgroundColor = NSColor.clearColor;
   self.window.opaque = NO;
-  self.window.hasShadow = NO;
+  self.window.hasShadow = YES;
   self.window.movableByWindowBackground = YES;
   self.window.floatingPanel = YES;
-  self.window.level = NSFloatingWindowLevel;
-  self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  self.window.minSize = NSMakeSize(280, 76);
+  self.window.level = NSStatusWindowLevel;
+  self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorStationary;
+  self.window.minSize = NSMakeSize(192, 34);
   self.window.delegate = self;
 
   NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
   rootView.wantsLayer = YES;
   rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
-  NSRect glassFrame = NSInsetRect(rootView.bounds, 8, 8);
+  NSRect surfaceFrame = rootView.bounds;
 
   WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
   configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
@@ -146,7 +180,7 @@
   [configuration.userContentController addScriptMessageHandler:self name:@"status"];
   [configuration.userContentController addScriptMessageHandler:self name:@"restart"];
   [configuration.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"clipboard"];
-  self.webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, glassFrame.size.width, glassFrame.size.height) configuration:configuration];
+  self.webView = [[WKWebView alloc] initWithFrame:surfaceFrame configuration:configuration];
   self.webView.navigationDelegate = self;
   self.webView.underPageBackgroundColor = NSColor.clearColor;
   if ([self.webView respondsToSelector:@selector(_setDrawsBackground:)]) {
@@ -155,34 +189,43 @@
   self.webView.wantsLayer = YES;
   self.webView.layer.backgroundColor = NSColor.clearColor.CGColor;
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
-  glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
-  glassView.style = NSGlassEffectViewStyleRegular;
-  self.webView.frame = glassView.bounds;
-  glassView.contentView = self.webView;
-  [rootView addSubview:glassView];
+
+  Class glassClass = NSClassFromString(@"NSGlassEffectView");
+  if (glassClass) {
+    NSGlassEffectView *glassView = [[glassClass alloc] initWithFrame:surfaceFrame];
+    glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    glassView.cornerRadius = self.currentCornerRadius;
+    glassView.style = NSGlassEffectViewStyleRegular;
+    self.webView.frame = glassView.bounds;
+    glassView.contentView = self.webView;
+    self.surfaceView = glassView;
+  } else {
+    NSVisualEffectView *effectView = [[NSVisualEffectView alloc] initWithFrame:surfaceFrame];
+    effectView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    effectView.material = NSVisualEffectMaterialHUDWindow;
+    effectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    effectView.state = NSVisualEffectStateActive;
+    effectView.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+    self.webView.frame = effectView.bounds;
+    [effectView addSubview:self.webView];
+    self.surfaceView = effectView;
+  }
+
+  [self applyNotchCornerMask:self.currentCornerRadius topDocked:YES];
+  [rootView addSubview:self.surfaceView];
+
   HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
-    NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
+    NSMinX(surfaceFrame), NSMaxY(surfaceFrame) - 6, surfaceFrame.size.width, 6)];
   dragView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:glassView];
+  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:self.surfaceView];
   self.window.contentView = rootView;
 
   [self showLoadingState];
-  NSString *savedPosition = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopTopRight"];
-  NSPoint topRight = savedPosition ? NSPointFromString(savedPosition) : NSZeroPoint;
-  BOOL restored = NO;
-  for (NSScreen *screen in NSScreen.screens) {
-    if (savedPosition && NSPointInRect(NSMakePoint(topRight.x - 1, topRight.y - 1), screen.visibleFrame)) {
-      [self.window setFrameTopLeftPoint:NSMakePoint(MAX(NSMinX(screen.visibleFrame), topRight.x - size.width), topRight.y)];
-      restored = YES; break;
-    }
-  }
-  if (!restored) [self placeAtTopRight:self.window];
+  [self placeAtTopNotch:self.window];
   [self.window orderFront:nil];
 }
 
-- (void)placeAtTopRight:(NSWindow *)window {
+- (NSScreen *)activeScreen {
   NSPoint pointer = NSEvent.mouseLocation;
   NSScreen *screen = NSScreen.mainScreen;
   for (NSScreen *candidate in NSScreen.screens) {
@@ -191,14 +234,24 @@
       break;
     }
   }
+  return screen;
+}
+
+- (void)placeAtTopNotch:(NSWindow *)window {
+  NSScreen *screen = [self activeScreen];
   if (!screen) return;
-  NSRect visible = screen.visibleFrame;
+  NSRect full = screen.frame;
   NSRect frame = window.frame;
-  [window setFrameOrigin:NSMakePoint(NSMaxX(visible) - frame.size.width - 22, NSMaxY(visible) - frame.size.height - 22)];
+  CGFloat x = round(NSMidX(full) - frame.size.width / 2.0);
+  CGFloat y = NSMaxY(full) - frame.size.height;
+  self.programmaticMove = YES;
+  [window setFrameOrigin:NSMakePoint(x, y)];
+  self.programmaticMove = NO;
+  self.topDocked = YES;
 }
 
 - (void)showLoadingState {
-  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:18px;background:transparent;color:CanvasText;font:12px -apple-system}</style>正在启动 Hoop…" baseURL:nil];
+  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;height:34px;display:flex;align-items:center;justify-content:center;background:rgba(10,10,12,0.94);color:rgba(235,235,245,0.72);font:12px -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}</style>正在启动 Hoop…" baseURL:nil];
 }
 
 - (NSString *)option:(NSString *)name {
@@ -262,19 +315,39 @@
   }
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
-    CGFloat height = [message.body[@"height"] doubleValue] + 16;
-    CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
+    CGFloat width = MAX(192.0, MIN(440.0, [message.body[@"width"] doubleValue]));
+    CGFloat height = MAX(34.0, MIN(660.0, [message.body[@"height"] doubleValue]));
+    CGFloat cornerRadius = message.body[@"cornerRadius"] ? [message.body[@"cornerRadius"] doubleValue] : 20.0;
+    BOOL requestedDocked = message.body[@"topDocked"] ? [message.body[@"topDocked"] boolValue] : self.topDocked;
+    BOOL docked = self.topDocked && requestedDocked;
+
+    NSScreen *screen = self.window.screen ?: [self activeScreen];
+    NSRect full = screen ? screen.frame : NSMakeRect(0, 0, 1440, 900);
+    NSRect visible = screen ? screen.visibleFrame : full;
+    height = MIN(height, visible.size.height - 24.0);
+
     NSRect frame = self.window.frame;
-    height = MAX(76, MIN(676, height));
-    height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
-    frame.origin.y += frame.size.height - height;
-    frame.origin.x += frame.size.width - width;
+    if (docked) {
+      frame.origin.x = round(NSMidX(full) - width / 2.0);
+      frame.origin.y = NSMaxY(full) - height;
+    } else {
+      frame.origin.y += frame.size.height - height;
+      frame.origin.x += (frame.size.width - width) / 2.0;
+      frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
+      frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
+    }
     frame.size.width = width;
     frame.size.height = height;
-    NSRect visible = self.window.screen.visibleFrame;
-    frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
-    frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
-    [self.window setFrame:frame display:YES animate:NO];
+
+    [self applyNotchCornerMask:cornerRadius topDocked:docked];
+    self.programmaticMove = YES;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+      context.duration = 0.20;
+      context.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+      [self.window.animator setFrame:frame display:YES];
+    } completionHandler:^{
+      self.programmaticMove = NO;
+    }];
     return;
   }
   if (![message.name isEqualToString:@"projectPicker"]) return;
@@ -332,8 +405,8 @@
   NSString *escaped = [[[message stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
     stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
     stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
-  NSRect frame = self.window.frame; frame.origin.y += frame.size.height - 220; frame.size.height = 220; [self.window setFrame:frame display:YES];
-  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:24px;background:transparent;color:CanvasText;font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.7;line-height:1.6}button{padding:8px 14px;font:inherit;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
+  NSRect frame = self.window.frame; frame.origin.y += frame.size.height - 200; frame.size.height = 200; frame.size.width = MAX(frame.size.width, 320); [self.window setFrame:frame display:YES];
+  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:20px;background:rgba(10,10,12,0.94);color:rgba(255,255,255,0.92);font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.72;line-height:1.55}button{padding:7px 14px;border:0;border-radius:8px;background:rgba(255,255,255,0.92);color:#0a0a0c;font:inherit;font-weight:600;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
   [self.webView loadHTMLString:html baseURL:nil];
 }
 
