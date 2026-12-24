@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assessDirection, finishTask, recordDecision } from "../src/core/direction.mjs";
+import { assessDirection, decisionInstructions, finishTask, recordDecision } from "../src/core/direction.mjs";
 import { captureIntent } from "../src/core/mission.mjs";
 import { defaultState } from "../src/core/state.mjs";
 
@@ -150,4 +150,34 @@ test("detects the Excerpt Notebook fork in Chinese", () => {
   const decided = recordDecision(assessed.state, "stay");
   assert.match(decided.result.guidance, /请按原要求继续/);
   assert.match(decided.result.guidance, /不要采用这个方案/);
+});
+
+test("assessDirection and decisionInstructions adapt tone by stance in English and Chinese", () => {
+  const enTitles = new Set();
+  const enStay = new Set();
+  const enCompare = new Set();
+  for (const stance of ["follow", "balance", "question"]) {
+    const state = excerptState();
+    state.stance = stance;
+    const assessed = assessDirection(state, {
+      direction: "Create a separate excerpt subsystem.",
+      impact: "high",
+      reversibility: "hard"
+    }, forkAnalysis);
+    enTitles.add(assessed.state.pendingDecision.title);
+    enStay.add(assessed.state.pendingDecision.instructions.stay);
+    enCompare.add(assessed.state.pendingDecision.instructions.compare);
+  }
+  assert.equal(enTitles.size, 3);
+  assert.equal(enStay.size, 3);
+  assert.equal(enCompare.size, 3);
+
+  const zhPending = { humanDirection: "摘抄本与普通笔记平级。", agentDirection: "创建独立摘抄子系统。" };
+  const zhFollow = decisionInstructions(zhPending, "follow");
+  const zhBalance = decisionInstructions(zhPending, "balance");
+  const zhQuestion = decisionInstructions(zhPending, "question");
+  assert.notEqual(zhFollow.stay, zhBalance.stay);
+  assert.notEqual(zhQuestion.stay, zhBalance.stay);
+  assert.notEqual(zhFollow.compare, zhQuestion.compare);
+  assert.deepEqual(decisionInstructions(zhPending, "unknown-stance"), zhBalance);
 });

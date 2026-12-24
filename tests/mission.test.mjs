@@ -28,3 +28,17 @@ test("extracts Chinese product constraints and corrections", () => {
   assert.ok(constraints.some((item) => item.includes("不要创建单独的导航")));
   assert.equal(summarizeIntent(prompt), "它必须和其他笔记平级，不要创建单独的导航和排序。");
 });
+
+test("multi-turn captureIntent accumulates constraints across turns and retains initial clue on correction", () => {
+  const state = defaultState("/tmp/hoop-multi");
+  captureIntent(state, "新增摘抄本功能。", "codex-local", { newTask: true });
+  captureIntent(state, "尽量复用现有组件，避免引入新依赖。", "codex-local", { newTask: false });
+  captureIntent(state, "好的，继续。", "codex-local", { newTask: false });
+  captureIntent(state, "不对，改用侧边抽屉而不是独立页面。", "codex-local", { newTask: false });
+
+  assert.ok(state.mission.constraints.some((c) => c.includes("复用现有组件")));
+  assert.ok(state.mission.constraints.some((c) => c.includes("侧边抽屉")));
+  assert.ok(!state.mission.constraints.some((c) => c === "好的，继续。"));
+  assert.match(state.mission.summary, /新增摘抄本/);
+  assert.match(state.mission.summary, /侧边抽屉/);
+});

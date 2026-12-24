@@ -2,8 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import { captureIntent } from "../core/mission.mjs";
+import { captureIntent, isImportantHumanTurn } from "../core/mission.mjs";
 import { checkDirection, events } from "../core/service.mjs";
+import { trimEvidenceWindow } from "../core/state.mjs";
 import { listStates, loadState, updateState } from "../core/storage.mjs";
 import { cleanText, redactSecrets } from "../core/utils.mjs";
 import { loadAnalyzerSettings } from "../core/analyzer.mjs";
@@ -104,11 +105,10 @@ export function ingestCodexEvents(projectDir, sessionId, batch) {
       if (Number(event.id) <= state.observation.cursor) continue;
       if (event.kind === "message") {
         if (event.role === "human") captureIntent(state, event.text, "codex-local", { sessionId, host: "codex", newTask: !state.mission.raw });
-        const evidence = [...state.observation.evidence, event];
-        const human = evidence.filter((e) => e.role === "human");
-        state.observation.evidence = [...human.slice(0, 1), ...human.slice(1).slice(-3), ...evidence.filter((e) => e.role === "assistant").slice(-6)];
-        state.mission.summary = cleanText(human[0]?.text, 180);
-        state.mission.constraints = [];
+        const storedEvent = event.role === "human" && isImportantHumanTurn(event.text)
+          ? { ...event, priority: "high" }
+          : event;
+        state.observation.evidence = trimEvidenceWindow([...state.observation.evidence, storedEvent]);
         if (event.role === "assistant") state.trajectory.summary = event.text;
         state.observation.sleeping = Boolean(event.final);
         state.observation.activity = event.final ? "idle" : "running";
@@ -184,7 +184,7 @@ export function createCodexObserver(projectDir, options = {}) {
     if (Number(last.id) < Number(human?.id)) { analyses.get(state.session.id)?.controller.abort(); return; }
     if (!force && Date.now() - Date.parse(last.at) > 10 * 60_000) return;
     const config = loadAnalyzerSettings(projectDir);
-    const key = `${last.id}:${state.mission.updatedAt}:${JSON.stringify(config)}`;
+    const key = `${last.id}:${state.mission.updatedAt}:${state.stance}:${JSON.stringify(config)}`;
     if (!force && (state.observation.checkedId === key || analyses.get(state.session.id)?.key === key)) return;
     const running = analyses.get(state.session.id);
     if (running) {
