@@ -10,12 +10,18 @@ APP_BUNDLE="$DIST_DIR/Hoop.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_BINARY="$APP_MACOS/$APP_NAME"
-NODE_PATH="$(command -v node || true)"
+MACOS_MIN_VERSION="${HOOP_MACOS_MIN_VERSION:-13.0}"
 SIGN_IDENTITY="${HOOP_SIGN_IDENTITY:--}"
-if [[ -z "$NODE_PATH" ]]; then
-  echo "Hoop 需要 Node.js 20.3 或更新版本。" >&2
+if ! command -v node >/dev/null 2>&1; then
+  echo "Hoop 需要 Node.js 20.3.0 或更新版本。" >&2
   exit 1
 fi
+NODE_VERSION="$(node -p 'process.versions.node')"
+if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 20 || (major === 20 && minor >= 3) ? 0 : 1)'; then
+  echo "Hoop 需要 Node.js 20.3.0 或更新版本（当前版本：v$NODE_VERSION）。" >&2
+  exit 1
+fi
+NODE_PATH="$(node -p 'require("fs").realpathSync(process.execPath)')"
 VERSION="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).version' "$ROOT_DIR/package.json")"
 ARCH="$(node -p 'process.arch')"
 if [[ "$MODE" == "--release" && ( "$SIGN_IDENTITY" == "-" || -z "${HOOP_NOTARY_PROFILE:-}" ) ]]; then
@@ -27,7 +33,7 @@ cd "$ROOT_DIR"
 BUILD_DIR="$ROOT_DIR/.build/native"
 BUILD_BINARY="$BUILD_DIR/$APP_NAME"
 mkdir -p "$BUILD_DIR"
-/usr/bin/xcrun clang -fobjc-arc -fmodules -mmacosx-version-min=26.0 \
+/usr/bin/xcrun clang -fobjc-arc -fmodules -mmacosx-version-min="$MACOS_MIN_VERSION" \
   -fmodules-cache-path="$BUILD_DIR/module-cache" \
   -isysroot "$(/usr/bin/xcrun --sdk macosx --show-sdk-path)" \
   -framework AppKit -framework WebKit \
@@ -41,12 +47,26 @@ mkdir -p "$APP_CONTENTS/Resources/hoop"
 cp -R "$ROOT_DIR/bin" "$ROOT_DIR/src" "$ROOT_DIR/public" "$APP_CONTENTS/Resources/hoop/"
 cp "$ROOT_DIR/package.json" "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$APP_CONTENTS/Resources/hoop/"
 cp "$NODE_PATH" "$APP_CONTENTS/Resources/node"
-NODE_LICENSE="$(dirname "$(dirname "$NODE_PATH")")/LICENSE"
-if [[ ! -f "$NODE_LICENSE" ]]; then
-  echo "未找到当前 Node.js 的授权说明，请使用官方 Node.js 发行包构建。" >&2
+NODE_PREFIX="$(dirname "$(dirname "$NODE_PATH")")"
+NODE_LICENSE=""
+for candidate in \
+  "${HOOP_NODE_LICENSE:-}" \
+  "$NODE_PREFIX/LICENSE" \
+  "$NODE_PREFIX/share/doc/node/LICENSE" \
+  "$NODE_PREFIX/share/licenses/nodejs/LICENSE"; do
+  if [[ -n "$candidate" && -f "$candidate" ]]; then
+    NODE_LICENSE="$candidate"
+    break
+  fi
+done
+if [[ -n "$NODE_LICENSE" ]]; then
+  cp "$NODE_LICENSE" "$APP_CONTENTS/Resources/Node-LICENSE.txt"
+elif [[ "$MODE" == "--package" || "$MODE" == "--release" ]]; then
+  echo "未找到当前 Node.js 的授权说明，请设置 HOOP_NODE_LICENSE 或使用包含 LICENSE 文件的 Node.js 发行包构建。" >&2
   exit 1
+else
+  echo "警告：未找到当前 Node.js 的授权说明，跳过写入 Node-LICENSE.txt（分发构建需提供 LICENSE 或设置 HOOP_NODE_LICENSE）。" >&2
 fi
-cp "$NODE_LICENSE" "$APP_CONTENTS/Resources/Node-LICENSE.txt"
 /usr/bin/xcrun swift -module-cache-path "$BUILD_DIR/module-cache" "$ROOT_DIR/script/make_icon.swift" "$BUILD_DIR/Hoop.iconset"
 /usr/bin/iconutil -c icns "$BUILD_DIR/Hoop.iconset" -o "$APP_CONTENTS/Resources/Hoop.icns"
 chmod +x "$APP_BINARY"
