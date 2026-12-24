@@ -55,8 +55,8 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
       title: useChinese
         ? (status === "drift" ? "这个方向可能正在偏离" : "出现了一个值得注意的方向分叉")
         : (status === "drift" ? "This may be moving away" : "A different direction is forming"),
-      humanDirection: cleanText(analysis.humanSummary, analysis.evidence?.length ? 800 : 220) || state.mission.summary || state.mission.constraints[0] || state.mission.raw,
-      agentDirection: cleanText(analysis.agentSummary, analysis.evidence?.length ? 800 : 220) || direction,
+      humanDirection: cleanText(analysis.humanSummary, 220) || state.mission.summary || state.mission.constraints[0] || state.mission.raw,
+      agentDirection: cleanText(analysis.agentSummary, 220) || direction,
       why: why || reasons[0] || "This direction could materially change the result.",
       reasons: unique(reasons),
       impact,

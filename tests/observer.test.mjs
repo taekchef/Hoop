@@ -5,7 +5,7 @@ import path from "node:path";
 import http from "node:http";
 import test from "node:test";
 import { codexEvent, readCodexEvents, ingestCodexEvents, createCodexObserver } from "../src/integrations/codex-observer.mjs";
-import { getState, checkDirection, configureAnalyzer, decide, setIntent, setMuted } from "../src/core/service.mjs";
+import { getState, checkDirection, configureAnalyzer, decide, setIntent, setMuted, setStance } from "../src/core/service.mjs";
 
 const message = (role, text) => ({ type: "response_item", timestamp: new Date().toISOString(), payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
 function workspace(t) {
@@ -213,4 +213,102 @@ test("observer coalesces process replies, checks completion, and resumes known o
   fs.writeFileSync(olderFile, JSON.stringify({ type: "session_meta", payload: { id: "older", cwd: root, source: "vscode" } }) + "\n" + JSON.stringify(message("user", "继续修复旧任务。")) + "\n");
   await eventually(() => getState(root, "older").mission.raw);
   assert.equal(resumed.status().sessions, 2, "an active older task must be discovered without restarting");
+});
+
+test("observer anchors by evidence ID or normalized quote, keeps concise card summaries, and respects stance thresholds", async (t) => {
+  const root = workspace(t);
+  const previous = process.env.HOOP_ANALYZER_API_KEY; process.env.HOOP_ANALYZER_API_KEY = "test-only";
+  t.after(() => { if (previous === undefined) delete process.env.HOOP_ANALYZER_API_KEY; else process.env.HOOP_ANALYZER_API_KEY = previous; });
+
+  let responsePayload;
+  const server = http.createServer(async (req, res) => {
+    for await (const _chunk of req) { /* drain */ }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(responsePayload) } }] }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  await configureAnalyzer(root, { mode: "model", model: "stance-test", endpoint: "http://127.0.0.1:" + server.address().port });
+
+  const longHuman = "新增摘抄本，必须与普通笔记平级，不要新建独立导航。" + "这是补充上下文细节。".repeat(30);
+  const longAssistant = "我会创建一个独立的摘抄子系统，包含单独导航栏与独立排序。" + "这是实现计划细节。".repeat(30);
+  const batch = { cursor: 2, events: [codexEvent(message("user", longHuman), "1"), codexEvent(message("assistant", longAssistant), "2")] };
+  const ingested = ingestCodexEvents(root, "stance-session", batch);
+  const proposal = { observed: true, direction: longAssistant, evidence: ingested.observation.evidence };
+
+  // 1. Follow stance quietly aligns a medium-impact 0.85-confidence fork without error text
+  setStance(root, "follow", "stance-session");
+  responsePayload = {
+    status: "fork", score: 0.42, confidence: 0.85, impact: "medium",
+    human_evidence_id: "1", agent_evidence_id: "2",
+    human_summary: "摘抄本需与普通笔记平级。",
+    agent_summary: "计划创建独立摘抄子系统。",
+    reason: "中等影响分叉。"
+  };
+  const followRes = await checkDirection(root, proposal, "stance-session");
+  assert.equal(followRes.state.status, "aligned");
+  assert.equal(followRes.state.pendingDecision, null);
+  assert.equal(followRes.state.observation.error, "");
+  assert.equal(followRes.result.error, undefined);
+
+  // 2. Balance stance surfaces medium-impact 0.85-confidence fork with concise summaries and full evidence
+  setStance(root, "balance", "stance-session");
+  const balanceRes = await checkDirection(root, proposal, "stance-session");
+  assert.equal(balanceRes.state.status, "fork");
+  assert.ok(balanceRes.state.pendingDecision);
+  assert.equal(balanceRes.state.pendingDecision.humanDirection, "摘抄本需与普通笔记平级。");
+  assert.equal(balanceRes.state.pendingDecision.agentDirection, "计划创建独立摘抄子系统。");
+  assert.ok(balanceRes.state.pendingDecision.humanDirection.length <= 220);
+  assert.ok(balanceRes.state.pendingDecision.agentDirection.length <= 220);
+  assert.equal(balanceRes.state.pendingDecision.evidence.length, 2);
+  assert.equal(balanceRes.state.pendingDecision.evidence[0].id, "1");
+  assert.equal(balanceRes.state.pendingDecision.evidence[1].id, "2");
+  assert.ok(balanceRes.state.pendingDecision.evidence[0].text.includes("补充上下文细节"));
+  decide(root, "stay", "按原要求继续。", "stance-session", { decisionId: balanceRes.state.pendingDecision.id });
+
+  // 3. Balance stance quietly aligns medium-impact 0.70-confidence fork; Question stance surfaces it
+  responsePayload = {
+    status: "fork", score: 0.45, confidence: 0.7, impact: "medium",
+    human_evidence_id: "1", agent_evidence_id: "2",
+    human_summary: "不建独立导航。",
+    agent_summary: "新增单独导航栏。",
+    reason: "中等影响偏航。"
+  };
+  const balanceQuiet = await checkDirection(root, proposal, "stance-session");
+  assert.equal(balanceQuiet.state.status, "aligned");
+  assert.equal(balanceQuiet.state.pendingDecision, null);
+  assert.equal(balanceQuiet.state.observation.error, "");
+
+  setStance(root, "question", "stance-session");
+  const questionRes = await checkDirection(root, proposal, "stance-session");
+  assert.equal(questionRes.state.status, "fork");
+  assert.ok(questionRes.state.pendingDecision);
+  decide(root, "stay", "按原要求继续。", "stance-session", { decisionId: questionRes.state.pendingDecision.id });
+
+  // 4. Fallback normalized quote matching without IDs (punctuation + ellipsis) succeeds
+  responsePayload = {
+    status: "fork", score: 0.25, confidence: 0.9, impact: "high",
+    human_summary: "不要新建独立导航。",
+    agent_summary: "创建独立摘抄子系统。",
+    human_quote: "新增摘抄本, 必须与普通笔记平级...不要新建独立导航",
+    agent_quote: "创建一个独立的摘抄子系统...独立排序",
+    reason: "与用户约束冲突。"
+  };
+  const fallbackRes = await checkDirection(root, proposal, "stance-session");
+  assert.equal(fallbackRes.state.status, "fork");
+  assert.equal(fallbackRes.state.pendingDecision.humanDirection, "不要新建独立导航。");
+  assert.equal(fallbackRes.state.pendingDecision.evidence.length, 2);
+  decide(root, "stay", "按原要求继续。", "stance-session", { decisionId: fallbackRes.state.pendingDecision.id });
+
+  // 5. Forged IDs without valid quotes are blocked as unknown with no pendingDecision
+  responsePayload = {
+    status: "fork", score: 0.2, confidence: 0.95, impact: "high",
+    human_evidence_id: "999", agent_evidence_id: "888",
+    human_quote: "捏造的要求", agent_quote: "捏造的计划",
+    reason: "幻觉分叉。"
+  };
+  const forgedRes = await checkDirection(root, proposal, "stance-session");
+  assert.equal(forgedRes.state.status, "unknown");
+  assert.equal(forgedRes.state.pendingDecision, null);
+  assert.ok(forgedRes.state.observation.error);
 });
