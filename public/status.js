@@ -11,7 +11,7 @@ export function companionStatus(state, system, config, connected, now = Date.now
     : view("dormant", "开始设置", "尚未开始观察");
   if (!hasTask) return view("dormant", "等待任务", "等待 Codex 任务", "在此项目中向 Codex 发送一条消息，任务会自动出现在这里。");
   if (state.muted) return view("paused", "此任务已暂停", "此任务已暂停观察", independent ? "不再读取新回复或调用模型；可在观察任务中重新开启。" : "这项任务不再弹出提醒。");
-  if (state.pendingDecision) return view(state.pendingDecision.kind === "drift" ? "drift" : "fork", "有一处方向差异", "有一处需要你决定", independent ? "来自任务中的公开回复" : "由助手提交的方案");
+  if (state.pendingDecision) return view(state.pendingDecision.kind === "drift" ? "drift" : "fork", "有一处方向差异", "有一处需要你决定", independent ? "来自任务中的公开回复" : state.observation.source === "demo" ? "来自示例任务（免配置体验）" : "由助手提交的方案");
   // A receipt is current only until another check or user message changes the task.
   if (receipt) {
     const delivery = receipt.delivery;

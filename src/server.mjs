@@ -13,6 +13,7 @@ import {
   setIntent,
   setMuted,
   setStance,
+  startDemoSession,
   verifyAnalyzer
 } from "./core/service.mjs";
 import { clearCompanion, writeCompanion } from "./core/companion.mjs";
@@ -273,6 +274,15 @@ export function createHoopServer(options = {}) {
       if (request.method === "POST" && url.pathname === "/api/reset") {
         const body = await bodyJson(request);
         return sendJson(response, 200, reset(projectDir, body.session_id || selectedSessionId || "preview"));
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/demo") {
+        const body = await bodyJson(request);
+        const payload = startDemoSession(projectDir, body);
+        selectedSessionId = payload.state.session.id;
+        pinnedSession = true;
+        broadcast(visibleState());
+        return sendJson(response, 200, payload);
       }
 
       if (request.method === "GET" && serveStatic(response, url.pathname)) return;

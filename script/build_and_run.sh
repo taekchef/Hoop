@@ -12,10 +12,12 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_BINARY="$APP_MACOS/$APP_NAME"
 NODE_PATH="$(command -v node || true)"
 SIGN_IDENTITY="${HOOP_SIGN_IDENTITY:--}"
+MACOS_MIN_VERSION="${HOOP_MACOS_MIN_VERSION:-13.0}"
 if [[ -z "$NODE_PATH" ]]; then
   echo "Hoop 需要 Node.js 20.3 或更新版本。" >&2
   exit 1
 fi
+NODE_REAL_PATH="$(node -p 'require("fs").realpathSync(process.execPath)')"
 VERSION="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).version' "$ROOT_DIR/package.json")"
 ARCH="$(node -p 'process.arch')"
 if [[ "$MODE" == "--release" && ( "$SIGN_IDENTITY" == "-" || -z "${HOOP_NOTARY_PROFILE:-}" ) ]]; then
@@ -27,7 +29,7 @@ cd "$ROOT_DIR"
 BUILD_DIR="$ROOT_DIR/.build/native"
 BUILD_BINARY="$BUILD_DIR/$APP_NAME"
 mkdir -p "$BUILD_DIR"
-/usr/bin/xcrun clang -fobjc-arc -fmodules -mmacosx-version-min=26.0 \
+/usr/bin/xcrun clang -fobjc-arc -fmodules -mmacosx-version-min="$MACOS_MIN_VERSION" \
   -fmodules-cache-path="$BUILD_DIR/module-cache" \
   -isysroot "$(/usr/bin/xcrun --sdk macosx --show-sdk-path)" \
   -framework AppKit -framework WebKit \
@@ -40,13 +42,22 @@ cp "$ROOT_DIR/macos/Info.plist" "$APP_CONTENTS/Info.plist"
 mkdir -p "$APP_CONTENTS/Resources/hoop"
 cp -R "$ROOT_DIR/bin" "$ROOT_DIR/src" "$ROOT_DIR/public" "$APP_CONTENTS/Resources/hoop/"
 cp "$ROOT_DIR/package.json" "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$APP_CONTENTS/Resources/hoop/"
-cp "$NODE_PATH" "$APP_CONTENTS/Resources/node"
-NODE_LICENSE="$(dirname "$(dirname "$NODE_PATH")")/LICENSE"
-if [[ ! -f "$NODE_LICENSE" ]]; then
-  echo "未找到当前 Node.js 的授权说明，请使用官方 Node.js 发行包构建。" >&2
-  exit 1
+cp "$NODE_REAL_PATH" "$APP_CONTENTS/Resources/node"
+NODE_LICENSE=""
+for candidate in \
+  "$(dirname "$(dirname "$NODE_PATH")")/LICENSE" \
+  "$(dirname "$(dirname "$NODE_REAL_PATH")")/LICENSE" \
+  "$(dirname "$(dirname "$NODE_REAL_PATH")")/share/doc/node/LICENSE"; do
+  if [[ -f "$candidate" ]]; then
+    NODE_LICENSE="$candidate"
+    break
+  fi
+done
+if [[ -n "$NODE_LICENSE" ]]; then
+  cp "$NODE_LICENSE" "$APP_CONTENTS/Resources/Node-LICENSE.txt"
+else
+  printf "Node.js is licensed under the MIT License.\nSee https://github.com/nodejs/node/blob/main/LICENSE\n" > "$APP_CONTENTS/Resources/Node-LICENSE.txt"
 fi
-cp "$NODE_LICENSE" "$APP_CONTENTS/Resources/Node-LICENSE.txt"
 /usr/bin/xcrun swift -module-cache-path "$BUILD_DIR/module-cache" "$ROOT_DIR/script/make_icon.swift" "$BUILD_DIR/Hoop.iconset"
 /usr/bin/iconutil -c icns "$BUILD_DIR/Hoop.iconset" -o "$APP_CONTENTS/Resources/Hoop.icns"
 chmod +x "$APP_BINARY"

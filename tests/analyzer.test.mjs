@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { analyzeWithModel, compactEvidence, hostAssistedAnalysis, saveAnalyzerConfig, testAnalyzer } from "../src/core/analyzer.mjs";
+import { analyzeWithModel, compactEvidence, getAnalyzerConfig, hostAssistedAnalysis, saveAnalyzerConfig, testAnalyzer } from "../src/core/analyzer.mjs";
 import { modelUsage, startModelRequest } from "../src/core/usage.mjs";
 import { checkDirection, setIntent } from "../src/core/service.mjs";
 
@@ -122,4 +122,55 @@ test("configured model drives the real direction state", async (t) => {
   assert.equal(result.analyzer, "model");
   assert.equal(state.pendingDecision.humanDirection, "Keep excerpts beside normal notes.");
   assert.equal(state.pendingDecision.agentDirection, "Build a separate excerpt area.");
+});
+
+test("non-macOS API key storage persists keys in a 0600 local file and respects env override", async (t) => {
+  if (process.platform === "darwin") return;
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-key-proj-"));
+  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-key-cfg-"));
+  const previousApiKey = process.env.HOOP_ANALYZER_API_KEY;
+  const previousConfigDir = process.env.HOOP_CONFIG_DIR;
+  delete process.env.HOOP_ANALYZER_API_KEY;
+  process.env.HOOP_CONFIG_DIR = configDir;
+  t.after(() => {
+    if (previousApiKey === undefined) delete process.env.HOOP_ANALYZER_API_KEY;
+    else process.env.HOOP_ANALYZER_API_KEY = previousApiKey;
+    if (previousConfigDir === undefined) delete process.env.HOOP_CONFIG_DIR;
+    else process.env.HOOP_CONFIG_DIR = previousConfigDir;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(configDir, { recursive: true, force: true });
+  });
+
+  const before = await getAnalyzerConfig(projectDir);
+  assert.equal(before.hasApiKey, false);
+  assert.equal(before.keyStorage, "local-file");
+
+  const saved = await saveAnalyzerConfig(projectDir, {
+    mode: "model",
+    endpoint: "https://example.invalid/v1",
+    model: "local-key-test",
+    apiKey: "sk-local-file-secret"
+  });
+  assert.equal(saved.hasApiKey, true);
+  assert.equal(saved.keyStorage, "local-file");
+
+  const keyFiles = fs.readdirSync(path.join(configDir, "keys"));
+  assert.equal(keyFiles.length, 1);
+  const keyFile = path.join(configDir, "keys", keyFiles[0]);
+  assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600);
+  assert.equal(fs.readFileSync(keyFile, "utf8").trim(), "sk-local-file-secret");
+
+  let receivedAuth = "";
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    receivedAuth = options.headers.authorization;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ status: "aligned", score: 0.95, confidence: 0.9 }) } }] }));
+  });
+  await testAnalyzer(projectDir);
+  assert.equal(receivedAuth, "Bearer sk-local-file-secret");
+
+  process.env.HOOP_ANALYZER_API_KEY = "sk-env-override";
+  const withEnv = await getAnalyzerConfig(projectDir);
+  assert.equal(withEnv.keyStorage, "environment");
+  await testAnalyzer(projectDir);
+  assert.equal(receivedAuth, "Bearer sk-env-override");
 });

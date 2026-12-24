@@ -9,6 +9,13 @@ import { cleanText, redactSecrets } from "../core/utils.mjs";
 import { loadAnalyzerSettings } from "../core/analyzer.mjs";
 
 const contextPrefix = /^(?:# AGENTS\.md instructions|<environment_context>|<recommended_plugins>|<permissions instructions>|<turn_aborted>)/;
+const DEFAULT_MAX_HISTORY_MS = 24 * 60 * 60_000;
+
+function isSubagentSource(source) {
+  if (!source) return false;
+  if (typeof source === "object") return true;
+  return typeof source === "string" && source.toLowerCase().includes("subagent");
+}
 
 // Only public messages are observed. Reasoning, tool arguments and tool output never enter Hoop.
 export function codexEvent(record, id) {
@@ -58,7 +65,7 @@ export async function discoverCodexProjects(sessionsRoot = sessionsDirectory()) 
   const projects = new Map();
   for (const file of await recentSessionFiles(sessionsRoot)) {
     const meta = await metadata(file);
-    if (!meta || !["cli", "vscode"].includes(meta.source) || !path.isAbsolute(meta.cwd || "")) continue;
+    if (!meta || isSubagentSource(meta.source) || !path.isAbsolute(meta.cwd || "")) continue;
     try {
       const root = await fs.promises.realpath(meta.cwd);
       if (!projects.has(root) && (await fs.promises.stat(root)).isDirectory()) projects.set(root, { name: path.basename(root), path: root });
@@ -160,7 +167,7 @@ export function createCodexObserver(projectDir, options = {}) {
       if (inspected.has(file)) continue;
       const meta = await metadata(file);
       if (meta) inspected.add(file);
-      if (!meta || !["cli", "vscode"].includes(meta.source) || !meta.id) continue;
+      if (!meta || isSubagentSource(meta.source) || !meta.id) continue;
       let root;
       try { root = await fs.promises.realpath(meta.cwd || "/"); } catch { continue; }
       if (root !== canonicalProject) continue;
@@ -182,7 +189,8 @@ export function createCodexObserver(projectDir, options = {}) {
     if (!last) return;
     const human = state.observation.evidence.filter((e) => e.role === "human").at(-1);
     if (Number(last.id) < Number(human?.id)) { analyses.get(state.session.id)?.controller.abort(); return; }
-    if (!force && Date.now() - Date.parse(last.at) > 10 * 60_000) return;
+    const maxHistoryMs = options.maxHistoryMs ?? DEFAULT_MAX_HISTORY_MS;
+    if (!force && Date.now() - Date.parse(last.at) > maxHistoryMs) return;
     const config = loadAnalyzerSettings(projectDir);
     const key = `${last.id}:${state.mission.updatedAt}:${JSON.stringify(config)}`;
     if (!force && (state.observation.checkedId === key || analyses.get(state.session.id)?.key === key)) return;
@@ -222,14 +230,18 @@ export function createCodexObserver(projectDir, options = {}) {
     scanning = true;
     try {
       if (!watcher && fs.existsSync(sessionsRoot)) {
-        watcher = fs.watch(sessionsRoot, { recursive: true }, (_event, filename) => {
-          if (!enabled || stopped || !filename) return;
-          const file = path.resolve(sessionsRoot, String(filename));
-          if (file.startsWith(path.resolve(sessionsRoot) + path.sep) && file.endsWith(".jsonl") && fs.existsSync(file)) {
-            changedFiles.add(file); scannedAt = 0;
-          }
-        });
-        watcher.on("error", (e) => { error = e.message; watcher.close(); watcher = undefined; });
+        try {
+          watcher = fs.watch(sessionsRoot, { recursive: true }, (_event, filename) => {
+            if (!enabled || stopped || !filename) return;
+            const file = path.resolve(sessionsRoot, String(filename));
+            if (file.startsWith(path.resolve(sessionsRoot) + path.sep) && file.endsWith(".jsonl") && fs.existsSync(file)) {
+              changedFiles.add(file); scannedAt = 0;
+            }
+          });
+          watcher.on("error", (e) => { error = e.message; watcher.close(); watcher = undefined; });
+        } catch {
+          watcher = undefined;
+        }
       }
       if (Date.now() - scannedAt > 5000) { await discover(); scannedAt = Date.now(); }
       for (const [file, sessionId] of files) {
