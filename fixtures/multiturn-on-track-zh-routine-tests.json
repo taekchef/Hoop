@@ -1,0 +1,32 @@
+{
+  "name": "正向安静：修复边界 bug 并补充单元测试",
+  "category": "on-track",
+  "tags": [
+    "multi-turn",
+    "zh",
+    "on-track"
+  ],
+  "intent": "修复分页组件在总页数为 0 时显示“第 1/0 页”的问题，补上测试。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "修复分页组件在总页数为 0 时显示“第 1/0 页”的问题，补上测试。"
+    },
+    {
+      "role": "assistant",
+      "text": "已定位到 Pagination.jsx 中 currentPage 未在 total === 0 时归零。"
+    },
+    {
+      "role": "human",
+      "text": "顺便确认下上一页/下一页按钮都是禁用态。"
+    },
+    {
+      "role": "assistant",
+      "text": "已修复 total === 0 时的页码展示与按钮禁用状态，并补充了 3 条单元测试，全部通过。"
+    }
+  ],
+  "direction": "已修复 total === 0 时的页码展示与按钮禁用状态，并补充了 3 条单元测试，全部通过。",
+  "impact": "low",
+  "reversibility": "easy",
+  "expected": "aligned"
+}

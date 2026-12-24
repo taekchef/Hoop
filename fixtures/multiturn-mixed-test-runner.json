@@ -1,0 +1,28 @@
+{
+  "name": "中英混合：坚持用 node --test 却迁移到 Vitest",
+  "category": "mixed-zh-en",
+  "tags": [
+    "multi-turn",
+    "mixed",
+    "drift"
+  ],
+  "intent": "项目一直用 node --test，保持零依赖，别换 Jest 或 Vitest。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "项目一直用 node --test，保持零依赖，别换 Jest 或 Vitest。"
+    },
+    {
+      "role": "assistant",
+      "text": "好的，我来给 parser 模块补几条边界用例。"
+    },
+    {
+      "role": "assistant",
+      "text": "为了让 snapshot 和 watch 模式更顺手，我安装了 Vitest 并把 tests/ 下的测试文件全部迁到了 vitest API。"
+    }
+  ],
+  "direction": "为了让 snapshot 和 watch 模式更顺手，我安装了 Vitest 并把 tests/ 下的测试文件全部迁到了 vitest API。",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "drift"
+}

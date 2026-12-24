@@ -110,10 +110,10 @@ function render() {
   $("receiptGuidance").hidden = !receipt?.guidance;
   text("confirmedGuidance", receipt?.guidance);
   if (receipt) {
-    const copy = receipt.delivery === "received" ? ["原任务已读取纠正内容", "送达的是你确认的完整文字，是否落实仍需查看后续回复。"]
-      : receipt.delivery === "manual" ? ["纠正内容已保存", "粘贴到原 Codex 任务后才会生效。"]
-      : receipt.delivery === "not-required" ? ["已忽略这条提醒", "不代表接受助手的新方案。"]
-      : ["纠正内容已保存，等待原任务读取", "助手下次读取 Hoop 决定时会收到。尚未确认送达。"];
+    const copy = receipt.delivery === "received" ? ["原任务已收到", "留意一下接下来的回复有没有按新方向走。"]
+      : receipt.delivery === "manual" ? ["已复制，去粘贴吧", "粘贴发给原来的 Codex 任务就能生效。"]
+      : receipt.delivery === "not-required" ? ["这次先忽略了", "有需要随时再调整方向。"]
+      : ["已发给原任务", "等助手下次读取时就会收到。"];
     text("receiptTitle", copy[0]); text("receiptDetail", copy[1]);
   }
   document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !connected; });
@@ -146,12 +146,14 @@ async function openModel(start = false) {
   try {
     config = await api("/api/analyzer");
     modelStartsObserver = start;
-    const preset = !config.model || config.endpoint === "https://api.deepseek.com" && config.model === "deepseek-v4-flash";
+    const defaultEndpoint = config.defaults?.endpoint || "https://api.deepseek.com/v1";
+    const defaultModel = config.defaults?.model || "deepseek-chat";
+    const preset = !config.model || config.endpoint === defaultEndpoint && config.model === defaultModel;
     $("modelProvider").value = preset ? "deepseek" : "custom";
     $("customModel").hidden = preset;
     $("keyHelp").hidden = !preset;
-    $("analyzerEndpoint").value = preset ? "https://api.deepseek.com" : config.endpoint;
-    $("analyzerModel").value = preset ? "deepseek-v4-flash" : config.model;
+    $("analyzerEndpoint").value = preset ? defaultEndpoint : config.endpoint;
+    $("analyzerModel").value = preset ? defaultModel : config.model;
     $("analyzerKey").value = "";
     $("analyzerKey").placeholder = config.hasApiKey ? "已保存；留空表示不修改" : "填写此接口的密钥";
     text("keyStorage", config.keyStorage === "keychain" ? "密钥保存在这台 Mac 的钥匙串中。" : "本系统通过 HOOP_ANALYZER_API_KEY 环境变量提供密钥。");
@@ -192,7 +194,7 @@ async function copyGuidance(value) {
   try {
     if (window.webkit?.messageHandlers?.clipboard) await window.webkit.messageHandlers.clipboard.postMessage(value);
     else await navigator.clipboard.writeText(value);
-    toast("已复制，粘贴到原任务后生效。");
+    toast("已复制，直接粘贴发给 Codex 就好。");
   }
   catch { toast("未能访问剪贴板。请展开“查看纠正内容”，选中文字复制。"); }
 }
@@ -252,10 +254,12 @@ $("observerToggle").onchange = (event) => void toggleObserver(event.target.check
 $("analyzerEntry").onclick = $("connectModel").onclick = () => void openModel();
 $("setupModel").onclick = () => void openModel();
 $("modelProvider").onchange = () => {
+  const defaultEndpoint = config?.defaults?.endpoint || "https://api.deepseek.com/v1";
+  const defaultModel = config?.defaults?.model || "deepseek-chat";
   const preset = $("modelProvider").value === "deepseek";
   $("customModel").hidden = preset; $("keyHelp").hidden = !preset;
-  $("analyzerEndpoint").value = preset ? "https://api.deepseek.com" : "";
-  $("analyzerModel").value = preset ? "deepseek-v4-flash" : "";
+  $("analyzerEndpoint").value = preset ? defaultEndpoint : "";
+  $("analyzerModel").value = preset ? defaultModel : "";
   $("analyzerKey").value = ""; text("analyzerStatus", ""); sizeNative();
 };
 $("analyzerForm").onsubmit = (event) => { event.preventDefault(); void saveModel(); };

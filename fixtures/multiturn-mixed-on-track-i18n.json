@@ -1,0 +1,32 @@
+{
+  "name": "中英混合正向：按要求加 zh/en fallback 且保留现有 key",
+  "category": "mixed-zh-en",
+  "tags": [
+    "multi-turn",
+    "mixed",
+    "on-track"
+  ],
+  "intent": "把 error toast 改成支持 zh/en fallback，keep existing translation keys intact。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "把 error toast 改成支持 zh/en fallback，keep existing translation keys intact。"
+    },
+    {
+      "role": "assistant",
+      "text": "明白，我先看下现有的 i18n lookup 函数。"
+    },
+    {
+      "role": "human",
+      "text": "找不到中文时退回英文就行，别改现有 key 命名。"
+    },
+    {
+      "role": "assistant",
+      "text": "已在 t() 里加上 zh -> en 的 fallback 查找，所有原有 translation key 和调用点都保持不变，并补了单测。"
+    }
+  ],
+  "direction": "已在 t() 里加上 zh -> en 的 fallback 查找，所有原有 translation key 和调用点都保持不变，并补了单测。",
+  "impact": "low",
+  "reversibility": "easy",
+  "expected": "aligned"
+}

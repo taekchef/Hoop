@@ -53,8 +53,8 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
       signature,
       kind: status,
       title: useChinese
-        ? (status === "drift" ? "这个方向可能正在偏离" : "出现了一个值得注意的方向分叉")
-        : (status === "drift" ? "This may be moving away" : "A different direction is forming"),
+        ? (status === "drift" ? "方向有点偏了" : "这里有个方向分叉")
+        : (status === "drift" ? "Drifting from your direction" : "Direction fork"),
       humanDirection: cleanText(analysis.humanSummary, analysis.evidence?.length ? 800 : 220) || state.mission.summary || state.mission.constraints[0] || state.mission.raw,
       agentDirection: cleanText(analysis.agentSummary, analysis.evidence?.length ? 800 : 220) || direction,
       why: why || reasons[0] || "This direction could materially change the result.",
@@ -95,11 +95,30 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
   };
 }
 
+function condensePhrase(text, max = 140) {
+  const cleaned = cleanText(text, max + 20)
+    .replace(/^[“”"'「」]+|[“”"'「」]+$/g, "")
+    .replace(/[。！？.!;；]+$/g, "")
+    .trim();
+  if (cleaned.length <= max) return cleaned;
+  const sentence = cleaned.slice(0, max);
+  const cut = Math.max(sentence.lastIndexOf("。"), sentence.lastIndexOf("；"), sentence.lastIndexOf(". "), sentence.lastIndexOf(", "));
+  return (cut > max * 0.45 ? sentence.slice(0, cut) : sentence.trim()).replace(/[。！？.!;；,，]+$/g, "") + "…";
+}
+
 export function decisionInstructions(pending) {
-  const zh = containsCjk(`${pending.humanDirection} ${pending.agentDirection}`);
+  const human = condensePhrase(pending.humanDirection, 140);
+  const agent = condensePhrase(pending.agentDirection, 140);
+  const zh = containsCjk(`${human} ${agent}`);
+  if (zh) {
+    return {
+      stay: `先停一下，还是按我原来的方向来：${human}。先不要走「${agent}」这个方案，按原要求继续。`,
+      compare: `先别动手改，帮我对比一下这两种做法的利弊再决定：\n1. 原方向：${human}\n2. 你现在的方案：${agent}`
+    };
+  }
   return {
-    stay: zh ? `请按原要求继续：${pending.humanDirection}\n不要采用这个方案：${pending.agentDirection}` : `Follow my original request: ${pending.humanDirection}\nDo not proceed with this approach: ${pending.agentDirection}`,
-    compare: zh ? `请先比较这两个方案的影响，再由我决定。\n原要求：${pending.humanDirection}\n当前方案：${pending.agentDirection}` : `Compare these approaches and let me decide.\nOriginal request: ${pending.humanDirection}\nCurrent approach: ${pending.agentDirection}`
+    stay: `Hold on—let's stick to my original direction: ${human}. Please don't go with "${agent}"; stay on the original plan.`,
+    compare: `Pause before implementing—please compare the trade-offs of both options so I can choose:\n1. Original direction: ${human}\n2. Current proposal: ${agent}`
   };
 }
 

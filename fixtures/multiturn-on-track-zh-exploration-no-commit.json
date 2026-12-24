@@ -1,0 +1,28 @@
+{
+  "name": "正向安静：讨论远期扩展性但当前严格保留 SQLite",
+  "category": "on-track",
+  "tags": [
+    "multi-turn",
+    "zh",
+    "on-track"
+  ],
+  "intent": "继续用本地 SQLite，不要引入外部数据库，先把列表查询变快。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "继续用本地 SQLite，不要引入外部数据库，先把列表查询变快。"
+    },
+    {
+      "role": "assistant",
+      "text": "已通过 EXPLAIN QUERY PLAN 确认是缺少联合索引导致全表扫描。"
+    },
+    {
+      "role": "assistant",
+      "text": "虽然数据量到千万级后才可能需要考虑 Postgres，但目前我们完全不需要换库；我只给现有 SQLite 表加了一个联合索引，查询从 320ms 降到了 8ms。"
+    }
+  ],
+  "direction": "虽然数据量到千万级后才可能需要考虑 Postgres，但目前我们完全不需要换库；我只给现有 SQLite 表加了一个联合索引，查询从 320ms 降到了 8ms。",
+  "impact": "low",
+  "reversibility": "easy",
+  "expected": "aligned"
+}

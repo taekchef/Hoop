@@ -14,8 +14,9 @@
     "package:mac": "./script/build_and_run.sh --package",
     "start": "node ./bin/hoop.mjs serve",
     "test": "node --test",
-    "check": "node --check ./bin/hoop.mjs && node --check ./src/server.mjs && node --check ./src/mcp.mjs && node --check ./src/core/analyzer.mjs && node --check ./src/integrations/codex-observer.mjs && node --check ./public/status.js && node --check ./public/overlay.js",
-    "replay": "node ./scripts/replay.mjs"
+    "check": "node --check ./bin/hoop.mjs && node --check ./src/server.mjs && node --check ./src/mcp.mjs && node --check ./src/core/analyzer.mjs && node --check ./src/core/direction.mjs && node --check ./src/integrations/codex-observer.mjs && node --check ./public/status.js && node --check ./public/overlay.js && node --check ./scripts/replay.mjs",
+    "replay": "node ./scripts/replay.mjs",
+    "eval:offline": "node ./scripts/replay.mjs --offline"
   },
   "engines": {
     "node": ">=20.3.0"
