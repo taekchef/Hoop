@@ -1,4 +1,4 @@
-import { companionStatus } from "./status.js";
+import { companionStatus, receiptCopy } from "./status.js";
 
 const $ = (id) => document.getElementById(id);
 const panels = [...document.querySelectorAll(".panel")];
@@ -110,11 +110,8 @@ function render() {
   $("receiptGuidance").hidden = !receipt?.guidance;
   text("confirmedGuidance", receipt?.guidance);
   if (receipt) {
-    const copy = receipt.delivery === "received" ? ["原任务已读取纠正内容", "送达的是你确认的完整文字，是否落实仍需查看后续回复。"]
-      : receipt.delivery === "manual" ? ["纠正内容已保存", "粘贴到原 Codex 任务后才会生效。"]
-      : receipt.delivery === "not-required" ? ["已忽略这条提醒", "不代表接受助手的新方案。"]
-      : ["纠正内容已保存，等待原任务读取", "助手下次读取 Hoop 决定时会收到。尚未确认送达。"];
-    text("receiptTitle", copy[0]); text("receiptDetail", copy[1]);
+    const copy = receiptCopy(receipt.delivery);
+    text("receiptTitle", copy.title); text("receiptDetail", copy.detail);
   }
   document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !connected; });
   sizeNative();
