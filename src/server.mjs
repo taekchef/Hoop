@@ -191,7 +191,7 @@ export function createHoopServer(options = {}) {
       if (request.method === "POST" && url.pathname === "/api/project") {
         const body = await bodyJson(request);
         if (typeof body.path !== "string" || !path.isAbsolute(body.path)) throw new Error("请填写项目文件夹的完整路径。");
-        const next = fs.realpathSync(body.path);
+        const next = (fs.realpathSync.native || fs.realpathSync)(body.path);
         if (!fs.statSync(next).isDirectory()) throw new Error("请选择文件夹。");
         if (next === projectDir && !needsSelection) return sendJson(response, 200, { project: { name: path.basename(projectDir), path: projectDir } });
         observer.close();
