@@ -7,12 +7,21 @@ import { cleanText } from "./utils.mjs";
 import { usageReport, recordModelUsage, startModelRequest } from "./usage.mjs";
 
 const execFileAsync = promisify(execFile);
-const DEFAULTS = {
+export const DEFAULTS = {
   mode: "host-assisted",
   endpoint: "https://api.openai.com/v1",
   model: "",
   timeoutMs: 12_000
 };
+export const PRESETS = [
+  {
+    id: "deepseek",
+    label: "DeepSeek Flash",
+    endpoint: "https://api.deepseek.com",
+    model: "deepseek-v4-flash",
+    keyHelpUrl: "https://platform.deepseek.com/api_keys"
+  }
+];
 
 function settingsPath(projectDir) {
   return path.join(projectDir, ".hoop", "analyzer.json");
@@ -38,13 +47,28 @@ function validateEndpoint(endpoint) {
   }
 }
 
-export function loadAnalyzerSettings(projectDir) {
+function readSavedAnalyzerSettings(projectDir) {
   try {
     return sanitizeSettings(JSON.parse(fs.readFileSync(settingsPath(projectDir), "utf8")));
   } catch (error) {
     if (error?.code !== "ENOENT") console.error(`[hoop] Could not read analyzer settings: ${error.message}`);
-    return { ...DEFAULTS };
+    return null;
   }
+}
+
+export function loadAnalyzerSettings(projectDir) {
+  return readSavedAnalyzerSettings(projectDir) || { ...DEFAULTS };
+}
+
+function requiresNewApiKey(saved, next, input) {
+  return Boolean(
+    next.mode === "model"
+    && saved?.mode === "model"
+    && saved.endpoint
+    && next.endpoint !== saved.endpoint
+    && !cleanText(input?.apiKey || "", 1000)
+    && !process.env.HOOP_ANALYZER_API_KEY
+  );
 }
 
 async function readApiKey(projectDir) {
@@ -75,19 +99,30 @@ async function writeApiKey(projectDir, apiKey) {
 
 export async function getAnalyzerConfig(projectDir) {
   const settings = loadAnalyzerSettings(projectDir);
-  return { ...settings, hasApiKey: Boolean(await readApiKey(projectDir)), keyStorage: process.platform === "darwin" ? "keychain" : "environment", usage: usageReport(projectDir) };
+  return {
+    ...settings,
+    configured: fs.existsSync(settingsPath(projectDir)),
+    defaults: { ...DEFAULTS },
+    presets: PRESETS.map((preset) => ({ ...preset })),
+    hasApiKey: Boolean(await readApiKey(projectDir)),
+    keyStorage: process.platform === "darwin" ? "keychain" : "environment",
+    usage: usageReport(projectDir)
+  };
 }
 
 export async function saveAnalyzerConfig(projectDir, input = {}) {
-  const settings = sanitizeSettings({ ...loadAnalyzerSettings(projectDir), ...input });
-  if (settings.mode === "model" && (!settings.endpoint || !settings.model)) {
-    throw new Error("独立模型需要填写接口地址和模型名。");
+  const saved = readSavedAnalyzerSettings(projectDir);
+  const settings = sanitizeSettings({ ...(saved || DEFAULTS), ...input });
+  if (settings.mode === "model") {
+    if (!settings.endpoint || !settings.model) {
+      throw new Error("独立模型需要填写接口地址和模型名。");
+    }
+    validateEndpoint(settings.endpoint);
+    if (requiresNewApiKey(saved, settings, input)) {
+      throw new Error("更换接口时，请填写该接口的密钥。");
+    }
+    await writeApiKey(projectDir, cleanText(input.apiKey || "", 1000));
   }
-  validateEndpoint(settings.endpoint);
-  if (settings.mode === "model" && settings.endpoint !== loadAnalyzerSettings(projectDir).endpoint && !input.apiKey && !process.env.HOOP_ANALYZER_API_KEY) {
-    throw new Error("更换接口时，请填写该接口的密钥。");
-  }
-  await writeApiKey(projectDir, cleanText(input.apiKey || "", 1000));
   fs.mkdirSync(path.dirname(settingsPath(projectDir)), { recursive: true });
   const temporary = `${settingsPath(projectDir)}.tmp-${process.pid}`;
   fs.writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
@@ -227,10 +262,13 @@ export async function analyzeDirection(projectDir, state, proposal) {
 }
 
 export async function testAnalyzer(projectDir, input) {
-  const config = input ? sanitizeSettings({ ...loadAnalyzerSettings(projectDir), ...input }) : loadAnalyzerSettings(projectDir);
-  if (input && config.endpoint !== loadAnalyzerSettings(projectDir).endpoint && !input.apiKey && !process.env.HOOP_ANALYZER_API_KEY) throw new Error("更换接口时，请填写该接口的密钥。");
+  const saved = readSavedAnalyzerSettings(projectDir);
+  const current = saved || { ...DEFAULTS };
+  const config = input ? sanitizeSettings({ ...current, ...input }) : current;
   if (config.mode !== "model") return { ok: true, mode: "host-assisted" };
-  const result = await meteredAnalysis(projectDir, config, input?.apiKey || await readApiKey(projectDir), {
+  if (!config.endpoint || !config.model) throw new Error("独立模型需要填写接口地址和模型名。");
+  if (input && requiresNewApiKey(saved, config, input)) throw new Error("更换接口时，请填写该接口的密钥。");
+  const result = await meteredAnalysis(projectDir, config, cleanText(input?.apiKey || "", 1000) || await readApiKey(projectDir), {
     human_direction: "Keep the change small and reversible.",
     explicit_constraints: ["Do not create a second system."],
     proposed_agent_direction: "Reuse the existing component with a small reversible edit.",
