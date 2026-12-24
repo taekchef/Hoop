@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { analyzeWithModel, compactEvidence, hostAssistedAnalysis, saveAnalyzerConfig, testAnalyzer } from "../src/core/analyzer.mjs";
+import { analyzeDirection, analyzeWithModel, compactEvidence, hostAssistedAnalysis, keychainStore, readApiKey, saveAnalyzerConfig, testAnalyzer } from "../src/core/analyzer.mjs";
 import { modelUsage, startModelRequest } from "../src/core/usage.mjs";
 import { checkDirection, setIntent } from "../src/core/service.mjs";
 
@@ -122,4 +122,83 @@ test("configured model drives the real direction state", async (t) => {
   assert.equal(result.analyzer, "model");
   assert.equal(state.pendingDecision.humanDirection, "Keep excerpts beside normal notes.");
   assert.equal(state.pendingDecision.agentDirection, "Build a separate excerpt area.");
+});
+
+test("analyzer selects split system prompts for observed vs proposal inputs", async (t) => {
+  const prompts = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const body = JSON.parse(options.body);
+    prompts.push(body.messages[0].content);
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ status: "aligned", score: 0.95, confidence: 0.9, impact: "low", reason: "ok" }) } }] }));
+  });
+
+  await analyzeWithModel({ endpoint: "https://example.invalid/v1", model: "test", timeoutMs: 2000 }, "key", {
+    observed_evidence: [{ role: "human", text: "Keep it simple" }, { role: "assistant", text: "Keeping it simple" }]
+  });
+  await analyzeWithModel({ endpoint: "https://example.invalid/v1", model: "test", timeoutMs: 2000 }, "key", {
+    human_direction: "Keep it simple",
+    proposed_agent_direction: "Keep it simple"
+  });
+
+  const [observedPrompt, proposalPrompt] = prompts;
+  assert.match(observedPrompt, /human_quote/);
+  assert.match(observedPrompt, /agent_quote/);
+  assert.doesNotMatch(observedPrompt, /human_summary/);
+  assert.doesNotMatch(observedPrompt, /agent_summary/);
+
+  assert.match(proposalPrompt, /human_summary/);
+  assert.match(proposalPrompt, /agent_summary/);
+  assert.doesNotMatch(proposalPrompt, /human_quote/);
+  assert.doesNotMatch(proposalPrompt, /agent_quote/);
+  assert.doesNotMatch(proposalPrompt, /observed_evidence/);
+});
+
+test("readApiKey caches Keychain lookups, invalidates on saveAnalyzerConfig, clears on 401, and reads env live", async (t) => {
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-keychain-"));
+  const previousApiKey = process.env.HOOP_ANALYZER_API_KEY;
+  delete process.env.HOOP_ANALYZER_API_KEY;
+  t.after(() => {
+    keychainStore.clearCache();
+    if (previousApiKey === undefined) delete process.env.HOOP_ANALYZER_API_KEY;
+    else process.env.HOOP_ANALYZER_API_KEY = previousApiKey;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  let storedKey = "kc-key-1";
+  let readCalls = 0;
+  let writeCalls = 0;
+  t.mock.method(keychainStore, "isSupported", () => true);
+  t.mock.method(keychainStore, "read", async () => { readCalls++; return storedKey; });
+  t.mock.method(keychainStore, "write", async (_account, key) => { writeCalls++; storedKey = key; });
+
+  assert.equal(await readApiKey(projectDir), "kc-key-1");
+  assert.equal(await readApiKey(projectDir), "kc-key-1");
+  assert.equal(readCalls, 1, "repeated readApiKey calls must use the in-memory cache");
+
+  // Environment variable overrides cache live
+  process.env.HOOP_ANALYZER_API_KEY = "env-override";
+  assert.equal(await readApiKey(projectDir), "env-override");
+  delete process.env.HOOP_ANALYZER_API_KEY;
+  assert.equal(await readApiKey(projectDir), "kc-key-1");
+  assert.equal(readCalls, 1);
+
+  // saveAnalyzerConfig with new key updates cache directly
+  await saveAnalyzerConfig(projectDir, { mode: "model", endpoint: "https://example.invalid/v1", model: "test", apiKey: "kc-key-2" });
+  assert.equal(writeCalls, 1);
+  assert.equal(await readApiKey(projectDir), "kc-key-2");
+  assert.equal(readCalls, 1);
+
+  // saveAnalyzerConfig without apiKey invalidates cache
+  storedKey = "kc-key-rotated";
+  await saveAnalyzerConfig(projectDir, { mode: "model", endpoint: "https://example.invalid/v1", model: "test-2" });
+  assert.equal(await readApiKey(projectDir), "kc-key-rotated");
+  assert.equal(readCalls, 2);
+
+  // HTTP 401 response evicts cache so next call re-reads Keychain
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({}), { status: 401 }));
+  storedKey = "kc-key-after-401";
+  const state = { mission: { raw: "Keep it simple", constraints: [] }, memory: { rules: [] }, stance: "balance" };
+  await assert.rejects(analyzeDirection(projectDir, state, { direction: "Rewrite everything" }), /密钥无效/);
+  assert.equal(await readApiKey(projectDir), "kc-key-after-401");
+  assert.equal(readCalls, 3);
 });

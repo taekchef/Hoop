@@ -37,9 +37,10 @@ resolved → listening（同任务收到新要求或回复）
 
 ```text
 GET  /api/state          当前选中任务
-GET  /api/system         项目、配置安装状态与观察能力
+GET  /api/system         项目、选中状态、用量与观察能力（传入 ?integrations=1 时附带配置安装状态）
+GET  /api/integrations   合作式工具配置安装状态
 GET  /api/sessions       所选项目中的任务
-GET  /events             状态事件流
+GET  /events             状态与系统事件流（默认消息为状态，具名 system 事件为系统快照）
 POST /api/project       更换项目（绝对文件夹路径）
 POST /api/session       选择任务
 POST /api/observer      开始或暂停独立观察

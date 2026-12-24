@@ -16,7 +16,8 @@ import {
   verifyAnalyzer
 } from "./core/service.mjs";
 import { clearCompanion, writeCompanion } from "./core/companion.mjs";
-import { listStates, loadState, resolveProjectDir } from "./core/storage.mjs";
+import { defaultState } from "./core/state.mjs";
+import { listStates, loadState, readStateFile, resolveProjectDir, sessionsDir, statePath } from "./core/storage.mjs";
 import { doctor, install, uninstall } from "./integrations/install.mjs";
 import { createCodexObserver, discoverCodexProjects } from "./integrations/codex-observer.mjs";
 import { usageReport } from "./core/usage.mjs";
@@ -89,39 +90,235 @@ export function createHoopServer(options = {}) {
   let selectedSessionId = options.sessionId || "";
   let pinnedSession = Boolean(options.sessionId);
   let lastBroadcast = "";
+  let lastSystemBroadcast = "";
   let emptyState = loadState(projectDir);
+  let closed = false;
 
+  const sessionCache = new Map();
+  let sessionWatcher = null;
+  let parentWatcher = null;
+  let watchDebounceTimer = null;
+  let activityTimer = null;
+  const pendingWatchFiles = new Set();
+  let pendingFullReload = false;
+
+  const sessionFileKey = (dir, sessionId) => path.basename(statePath(dir, sessionId));
+
+  const loadSessionCache = (dir) => {
+    sessionCache.clear();
+    for (const state of listStates(dir)) {
+      if (state.session?.id) sessionCache.set(sessionFileKey(dir, state.session.id), state);
+    }
+  };
+
+  const cachedStates = () => [...sessionCache.values()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const activity = (s) => s.observation.activity === "running" && Date.now() - Date.parse(s.observation.lastEventAt) > 10 * 60_000 ? "unknown" : s.observation.activity;
-  const taskStates = () => listStates(projectDir).filter((s) => s.mission.raw && s.session.id !== "preview");
-  const visibleState = () => {
-    if (selectedSessionId) return loadState(projectDir, selectedSessionId);
-    const states = taskStates();
-    return states.find((s) => !s.muted && s.pendingDecision)
-      || states.find((s) => !s.muted && activity(s) === "running")
-      || states.find((s) => !s.muted) || states[0] || emptyState;
+  const taskStates = (states = cachedStates()) => states.filter((s) => s.mission.raw && s.session.id !== "preview");
+  const visibleState = (tasks) => {
+    if (selectedSessionId) {
+      const cached = sessionCache.get(sessionFileKey(projectDir, selectedSessionId));
+      if (cached) return cached;
+      const fallback = defaultState(projectDir);
+      fallback.session.id = selectedSessionId;
+      return fallback;
+    }
+    const list = tasks ?? taskStates();
+    return list.find((s) => !s.muted && s.pendingDecision)
+      || list.find((s) => !s.muted && activity(s) === "running")
+      || list.find((s) => !s.muted) || list[0] || emptyState;
+  };
+
+  const systemSnapshot = (includeIntegrations = false, precomputedState, precomputedTasks) => {
+    const tasks = precomputedTasks ?? taskStates();
+    const state = precomputedState ?? visibleState(tasks);
+    const snapshot = {
+      project: { name: path.basename(projectDir), path: projectDir, needsSelection },
+      session: state.session,
+      selection: { automatic: !pinnedSession, pending: tasks.filter((s) => !s.muted && s.pendingDecision).length },
+      usage: usageReport(projectDir),
+      observer: observer.status()
+    };
+    if (includeIntegrations) snapshot.integrations = doctor(projectDir);
+    return snapshot;
+  };
+
+  const clearActivityTimeout = () => {
+    if (activityTimer) {
+      clearTimeout(activityTimer);
+      activityTimer = null;
+    }
+  };
+
+  const scheduleActivityTimeout = (state) => {
+    clearActivityTimeout();
+    if (closed || clients.size === 0) return;
+    if (state?.observation?.activity !== "running") return;
+    const lastEventMs = Date.parse(state.observation.lastEventAt);
+    if (!Number.isFinite(lastEventMs)) return;
+    const remaining = lastEventMs + 10 * 60_000 - Date.now() + 50;
+    if (remaining <= 0) return;
+    activityTimer = setTimeout(() => {
+      activityTimer = null;
+      broadcastAll();
+    }, remaining);
+    activityTimer.unref?.();
   };
 
   const broadcast = (state) => {
-    const signature = JSON.stringify(state);
-    if (signature === lastBroadcast) return;
-    lastBroadcast = signature;
-    const payload = `data: ${JSON.stringify(state)}\n\n`;
+    if (clients.size === 0) return;
+    const serialized = JSON.stringify(state);
+    if (serialized === lastBroadcast) return;
+    lastBroadcast = serialized;
+    const payload = `data: ${serialized}\n\n`;
+    for (const client of clients) client.write(payload);
+    scheduleActivityTimeout(state);
+  };
+
+  const broadcastSystem = (precomputedState, precomputedTasks) => {
+    if (clients.size === 0) return;
+    const serialized = JSON.stringify(systemSnapshot(false, precomputedState, precomputedTasks));
+    if (serialized === lastSystemBroadcast) return;
+    lastSystemBroadcast = serialized;
+    const payload = `event: system\ndata: ${serialized}\n\n`;
     for (const client of clients) client.write(payload);
   };
 
+  const broadcastAll = () => {
+    if (clients.size === 0) return;
+    const tasks = taskStates();
+    const state = visibleState(tasks);
+    broadcast(state);
+    broadcastSystem(state, tasks);
+  };
+
+  const closeWatchers = () => {
+    if (watchDebounceTimer) {
+      clearTimeout(watchDebounceTimer);
+      watchDebounceTimer = null;
+    }
+    pendingWatchFiles.clear();
+    pendingFullReload = false;
+    if (sessionWatcher) {
+      try { sessionWatcher.close(); } catch {}
+      sessionWatcher = null;
+    }
+    if (parentWatcher) {
+      try { parentWatcher.close(); } catch {}
+      parentWatcher = null;
+    }
+  };
+
+  const flushWatchReload = async (dir) => {
+    watchDebounceTimer = null;
+    if (closed || dir !== projectDir) return;
+    const full = pendingFullReload;
+    const filesToReload = [...pendingWatchFiles];
+    pendingFullReload = false;
+    pendingWatchFiles.clear();
+    const sDir = sessionsDir(dir);
+
+    if (full) {
+      try {
+        const entries = await fs.promises.readdir(sDir, { withFileTypes: true });
+        const jsonNames = new Set(entries.filter((e) => e.isFile() && e.name.endsWith(".json")).map((e) => e.name));
+        for (const existing of [...sessionCache.keys()]) {
+          if (!jsonNames.has(existing)) sessionCache.delete(existing);
+        }
+        await Promise.all([...jsonNames].map(async (name) => {
+          try {
+            const state = await readStateFile(path.join(sDir, name), dir);
+            if (!closed && dir === projectDir) sessionCache.set(name, state);
+          } catch (error) {
+            if (error?.code === "ENOENT" && !closed && dir === projectDir) sessionCache.delete(name);
+          }
+        }));
+      } catch (error) {
+        if (error?.code === "ENOENT" && !closed && dir === projectDir) sessionCache.clear();
+      }
+    } else {
+      await Promise.all(filesToReload.map(async (name) => {
+        try {
+          const state = await readStateFile(path.join(sDir, name), dir);
+          if (!closed && dir === projectDir) sessionCache.set(name, state);
+        } catch (error) {
+          if (error?.code === "ENOENT" && !closed && dir === projectDir) sessionCache.delete(name);
+        }
+      }));
+    }
+
+    if (!closed && dir === projectDir) broadcastAll();
+  };
+
+  const scheduleWatchReload = (dir) => {
+    if (closed || dir !== projectDir) return;
+    if (watchDebounceTimer) clearTimeout(watchDebounceTimer);
+    watchDebounceTimer = setTimeout(() => { void flushWatchReload(dir); }, 40);
+    watchDebounceTimer.unref?.();
+  };
+
+  const setupWatcher = (dir) => {
+    closeWatchers();
+    if (closed || dir !== projectDir) return;
+    const sDir = sessionsDir(dir);
+    if (fs.existsSync(sDir)) {
+      try {
+        sessionWatcher = fs.watch(sDir, (_event, filename) => {
+          if (closed || dir !== projectDir) return;
+          if (!filename) {
+            pendingFullReload = true;
+            scheduleWatchReload(dir);
+            return;
+          }
+          const name = String(filename);
+          if (name.includes(".tmp-") || !name.endsWith(".json")) return;
+          pendingWatchFiles.add(name);
+          scheduleWatchReload(dir);
+        });
+        sessionWatcher.on("error", () => {
+          if (sessionWatcher) { try { sessionWatcher.close(); } catch {} sessionWatcher = null; }
+        });
+      } catch {
+        sessionWatcher = null;
+      }
+      return;
+    }
+
+    const hoopDir = path.join(dir, ".hoop");
+    const watchTarget = fs.existsSync(hoopDir) ? hoopDir : dir;
+    try {
+      parentWatcher = fs.watch(watchTarget, () => {
+        if (closed || dir !== projectDir) return;
+        if (fs.existsSync(sDir)) {
+          setupWatcher(dir);
+          pendingFullReload = true;
+          scheduleWatchReload(dir);
+        } else if (watchTarget === dir && fs.existsSync(hoopDir)) {
+          setupWatcher(dir);
+        }
+      });
+      parentWatcher.on("error", () => {
+        if (parentWatcher) { try { parentWatcher.close(); } catch {} parentWatcher = null; }
+      });
+    } catch {
+      parentWatcher = null;
+    }
+  };
+
+  loadSessionCache(projectDir);
+  setupWatcher(projectDir);
+
   const onState = (state) => {
     if (state.project.root !== projectDir) return;
-    if (pinnedSession && state.session.id !== selectedSessionId) return;
+    if (state.session?.id) sessionCache.set(sessionFileKey(projectDir, state.session.id), state);
+    if (!sessionWatcher && fs.existsSync(sessionsDir(projectDir))) setupWatcher(projectDir);
+    if (pinnedSession && state.session.id !== selectedSessionId) {
+      broadcastSystem();
+      return;
+    }
     if (!pinnedSession) selectedSessionId = "";
-    broadcast(visibleState());
+    broadcastAll();
   };
   events.on("state", onState);
-
-  // ponytail: polling is enough for a handful of active coding sessions; switch to a file watcher only if session volume is measured in hundreds.
-  const statePoll = setInterval(() => {
-    broadcast(visibleState());
-  }, 1000);
-  statePoll.unref?.();
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url || "/", "http://127.0.0.1");
@@ -147,9 +344,26 @@ export function createHoopServer(options = {}) {
           "Cache-Control": "no-cache",
           Connection: "keep-alive"
         });
-        response.write(`data: ${JSON.stringify(visibleState())}\n\n`);
+        const tasks = taskStates();
+        const state = visibleState(tasks);
+        const stateJson = JSON.stringify(state);
+        const systemJson = JSON.stringify(systemSnapshot(false, state, tasks));
+        response.write(`data: ${stateJson}\n\n`);
+        response.write(`event: system\ndata: ${systemJson}\n\n`);
+        if (clients.size === 0) {
+          lastBroadcast = stateJson;
+          lastSystemBroadcast = systemJson;
+        }
         clients.add(response);
-        request.on("close", () => clients.delete(response));
+        scheduleActivityTimeout(state);
+        request.on("close", () => {
+          clients.delete(response);
+          if (clients.size === 0) {
+            lastBroadcast = "";
+            lastSystemBroadcast = "";
+            clearActivityTimeout();
+          }
+        });
         return;
       }
 
@@ -168,15 +382,11 @@ export function createHoopServer(options = {}) {
       }
 
       if (request.method === "GET" && url.pathname === "/api/system") {
-        const state = visibleState();
-        return sendJson(response, 200, {
-          project: { name: path.basename(projectDir), path: projectDir, needsSelection },
-          session: state.session,
-          selection: { automatic: !pinnedSession, pending: taskStates().filter((s) => !s.muted && s.pendingDecision).length },
-          integrations: doctor(projectDir),
-          usage: usageReport(projectDir),
-          observer: observer.status()
-        });
+        return sendJson(response, 200, systemSnapshot(url.searchParams.get("integrations") === "1"));
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/integrations") {
+        return sendJson(response, 200, doctor(projectDir));
       }
 
       if (request.method === "GET" && url.pathname === "/api/projects") {
@@ -185,7 +395,9 @@ export function createHoopServer(options = {}) {
 
       if (request.method === "POST" && url.pathname === "/api/retry") {
         const body = await bodyJson(request);
-        return sendJson(response, 200, await observer.recheck(body.session_id || visibleState().session.id));
+        const result = await observer.recheck(body.session_id || visibleState().session.id);
+        broadcastAll();
+        return sendJson(response, 200, result);
       }
 
       if (request.method === "POST" && url.pathname === "/api/project") {
@@ -195,21 +407,27 @@ export function createHoopServer(options = {}) {
         if (!fs.statSync(next).isDirectory()) throw new Error("请选择文件夹。");
         if (next === projectDir && !needsSelection) return sendJson(response, 200, { project: { name: path.basename(projectDir), path: projectDir } });
         observer.close();
+        closeWatchers();
+        clearActivityTimeout();
         clearCompanion(projectDir);
         projectDir = next;
         needsSelection = false;
         emptyState = loadState(projectDir);
+        loadSessionCache(projectDir);
+        setupWatcher(projectDir);
         observer = createCodexObserver(projectDir, options.observer);
         selectedSessionId = "";
         pinnedSession = false;
-        broadcast(visibleState());
+        broadcastAll();
         return sendJson(response, 200, { project: { name: path.basename(projectDir), path: projectDir } });
       }
 
       if (request.method === "POST" && url.pathname === "/api/observer") {
         const body = await bodyJson(request);
         if (body.enabled && needsSelection) throw new Error("请先选择一个工作项目。");
-        return sendJson(response, 200, observer.setEnabled(body.enabled));
+        const status = observer.setEnabled(body.enabled);
+        broadcastSystem();
+        return sendJson(response, 200, status);
       }
 
       if (request.method === "GET" && url.pathname === "/api/sessions") {
@@ -223,10 +441,10 @@ export function createHoopServer(options = {}) {
 
       if (request.method === "POST" && url.pathname === "/api/session") {
         const body = await bodyJson(request);
-        if (body.session_id && !listStates(projectDir).some((s) => s.session.id === body.session_id)) throw new Error("这项任务已不可用。");
+        if (body.session_id && !cachedStates().some((s) => s.session.id === body.session_id)) throw new Error("这项任务已不可用。");
         selectedSessionId = body.session_id || "";
         pinnedSession = Boolean(selectedSessionId);
-        broadcast(visibleState());
+        broadcastAll();
         return sendJson(response, 200, visibleState());
       }
 
@@ -283,9 +501,11 @@ export function createHoopServer(options = {}) {
   });
 
   server.on("close", () => {
+    closed = true;
     observer.close();
+    closeWatchers();
+    clearActivityTimeout();
     events.off("state", onState);
-    clearInterval(statePoll);
     for (const client of clients) client.end();
     clients.clear();
   });

@@ -129,3 +129,43 @@ test("MCP fork appears in Mini Hoop and the visual decision returns to the waiti
   assert.match(decision.guidance, /Follow my original request/);
   assert.match(decision.guidance, /Do not proceed with this approach/);
 });
+
+test("hoop_await_decision handles immediate resolution, superseded decisions, and clean timeout", async (t) => {
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-bridge-edge-"));
+  const mcp = createMcpClient(projectDir);
+  t.after(() => {
+    mcp.child.kill();
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  mcp.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "bridge-edge", version: "1" } } });
+  await mcp.waitFor(1);
+  mcp.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+  mcp.send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "hoop_capture_intent", arguments: { prompt: "Keep it simple.", new_task: true, session_id: "edge-1" } } });
+  await mcp.waitFor(2);
+
+  // 1. Immediate resolution (decision recorded before await)
+  mcp.send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "hoop_check_direction", arguments: { direction: "Add complex subsystem", impact: "high", reversibility: "hard", session_id: "edge-1" } } });
+  const firstCheck = JSON.parse((await mcp.waitFor(3)).result.content[0].text);
+  mcp.send({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "hoop_record_decision", arguments: { action: "stay", decision_id: firstCheck.decision_id, session_id: "edge-1" } } });
+  await mcp.waitFor(4);
+  mcp.send({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "hoop_await_decision", arguments: { decision_id: firstCheck.decision_id, timeout_seconds: 5, session_id: "edge-1" } } });
+  const immediate = JSON.parse((await mcp.waitFor(5, 2000)).result.content[0].text);
+  assert.equal(immediate.ok, true);
+  assert.equal(immediate.status, "decided");
+  assert.equal(immediate.action, "stay");
+
+  // 2. Clean timeout
+  mcp.send({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "hoop_check_direction", arguments: { direction: "Rewrite database", impact: "high", reversibility: "hard", session_id: "edge-1" } } });
+  const secondCheck = JSON.parse((await mcp.waitFor(6)).result.content[0].text);
+  mcp.send({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "hoop_await_decision", arguments: { decision_id: secondCheck.decision_id, timeout_seconds: 1, session_id: "edge-1" } } });
+  const timedOut = JSON.parse((await mcp.waitFor(7, 3000)).result.content[0].text);
+  assert.equal(timedOut.ok, false);
+  assert.equal(timedOut.status, "timeout");
+
+  // 3. Superseded decision (awaiting an older decision_id while a newer pendingDecision exists)
+  mcp.send({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "hoop_await_decision", arguments: { decision_id: "decision_old_stale", timeout_seconds: 2, session_id: "edge-1" } } });
+  const superseded = JSON.parse((await mcp.waitFor(8, 2000)).result.content[0].text);
+  assert.equal(superseded.ok, false);
+  assert.equal(superseded.status, "superseded");
+});

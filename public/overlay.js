@@ -130,9 +130,7 @@ function renderSystem() {
   renderUsage();
   render();
 }
-async function loadSystem() {
-  if (changingProject) return;
-  const next = await api("/api/system");
+async function applySystem(next) {
   if (changingProject) return;
   if (system && next.project.path !== system.project.path) {
     [state, config] = await Promise.all([api("/api/state"), api("/api/analyzer")]);
@@ -140,6 +138,11 @@ async function loadSystem() {
   }
   system = next; renderSystem();
   if (activePanel === "sessionsPanel") await loadSessions();
+}
+async function loadSystem() {
+  if (changingProject) return;
+  const next = await api("/api/system");
+  await applySystem(next);
 }
 async function openModel(start = false) {
   if (system.project.needsSelection) { await openProject(); return; }
@@ -337,9 +340,10 @@ async function boot() {
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
     connected = true; expanded = !system.observer.enabled && !state.mission.raw; renderSystem();
     const source = new EventSource("/events");
+    source.onopen = () => { connected = true; render(); };
     source.onmessage = (event) => { try { const next = JSON.parse(event.data); if (changingProject || next.project.root !== system.project.path) return; state = next; connected = true; render(); } catch {} };
+    source.addEventListener("system", (event) => { try { const next = JSON.parse(event.data); connected = true; void applySystem(next).catch(() => {}); } catch {} });
     source.onerror = () => { connected = false; render(); };
-    setInterval(() => void loadSystem().catch(() => { connected = false; render(); }), 3000);
   } catch (e) { text("statusTitle", "Hoop 服务未连接"); text("contextLabel", "点击重试连接"); $("statusButton").onclick = () => { $("statusButton").onclick = () => { expanded = !expanded; panel(); render(); }; void boot(); }; }
 }
 window.hoopNativeAction = (action) => {
