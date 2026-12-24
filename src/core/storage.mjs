@@ -37,6 +37,11 @@ export function loadState(projectDir = resolveProjectDir(), sessionId = "local")
   }
 }
 
+export async function readStateFile(file, projectDir = resolveProjectDir()) {
+  const parsed = JSON.parse(await fs.promises.readFile(file, "utf8"));
+  return sanitizeState(parsed, projectDir);
+}
+
 export function saveState(state, projectDir = resolveProjectDir(), sessionId = state?.session?.id || "local") {
   const id = normalizedSessionId(sessionId);
   const file = statePath(projectDir, id);

@@ -1,6 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { getCompanion } from "./core/companion.mjs";
 import { checkDirection, decide, finish, getState, markDelivered, setIntent } from "./core/service.mjs";
-import { resolveProjectDir, stateForDecision } from "./core/storage.mjs";
+import { resolveProjectDir, sessionsDir, statePath, stateForDecision } from "./core/storage.mjs";
 
 const SERVER_INFO = { name: "hoop", version: "0.1.0" };
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
@@ -124,8 +126,27 @@ function compactState(state) {
   };
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function evaluateDecision(projectDir, sessionId, decisionId, state = getState(projectDir, sessionId)) {
+  if (state.lastDecision?.decisionId === decisionId) {
+    markDelivered(projectDir, sessionId, state.lastDecision.id);
+    return {
+      ok: true,
+      status: "decided",
+      decision_id: decisionId,
+      action: state.lastDecision.action,
+      guidance: state.lastDecision.guidance,
+      instruction: "Apply this human decision in the current coding-agent session, then continue normally."
+    };
+  }
+  if (state.pendingDecision && state.pendingDecision.id !== decisionId) {
+    return {
+      ok: false,
+      status: "superseded",
+      decision_id: decisionId,
+      instruction: "A newer Hoop direction card replaced this one. Read hoop_get_state before continuing."
+    };
+  }
+  return null;
 }
 
 async function awaitDecision(projectDir, args = {}, fallbackSessionId = "local") {
@@ -137,39 +158,72 @@ async function awaitDecision(projectDir, args = {}, fallbackSessionId = "local")
     return { ok: false, status: "no_pending_decision", instruction: "There is no direction card to wait for." };
   }
 
+  const immediate = evaluateDecision(projectDir, sessionId, decisionId, initial);
+  if (immediate) return immediate;
+
   const timeoutSeconds = Math.min(300, Math.max(1, Number(args.timeout_seconds) || 90));
-  const deadline = Date.now() + timeoutSeconds * 1000;
+  const timeoutMs = timeoutSeconds * 1000;
+  const targetDir = sessionsDir(projectDir);
+  const targetFile = path.basename(statePath(projectDir, sessionId));
 
-  while (Date.now() < deadline) {
-    const state = getState(projectDir, sessionId);
-    if (state.lastDecision?.decisionId === decisionId) {
-      markDelivered(projectDir, sessionId, state.lastDecision.id);
-      return {
-        ok: true,
-        status: "decided",
-        decision_id: decisionId,
-        action: state.lastDecision.action,
-        guidance: state.lastDecision.guidance,
-        instruction: "Apply this human decision in the current coding-agent session, then continue normally."
-      };
+  return new Promise((resolve) => {
+    let settled = false;
+    let watcher = null;
+    let fallbackTimer = null;
+    let deadlineTimer = null;
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (watcher) {
+        try { watcher.close(); } catch {}
+        watcher = null;
+      }
+      if (fallbackTimer) {
+        clearInterval(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (deadlineTimer) {
+        clearTimeout(deadlineTimer);
+        deadlineTimer = null;
+      }
+      resolve(result);
+    };
+
+    const check = () => {
+      if (settled) return;
+      const result = evaluateDecision(projectDir, sessionId, decisionId);
+      if (result) finish(result);
+    };
+
+    try {
+      watcher = fs.watch(targetDir, (_event, filename) => {
+        if (filename && String(filename) !== targetFile) return;
+        check();
+      });
+      watcher.on("error", () => {
+        if (watcher) {
+          try { watcher.close(); } catch {}
+          watcher = null;
+        }
+      });
+    } catch {
+      watcher = null;
     }
-    if (state.pendingDecision && state.pendingDecision.id !== decisionId) {
-      return {
+
+    fallbackTimer = setInterval(check, 2000);
+    deadlineTimer = setTimeout(() => {
+      check();
+      finish({
         ok: false,
-        status: "superseded",
+        status: "timeout",
         decision_id: decisionId,
-        instruction: "A newer Hoop direction card replaced this one. Read hoop_get_state before continuing."
-      };
-    }
-    await sleep(200);
-  }
+        instruction: "The visual companion did not receive an answer in time. Surface the same concise choice inside the current coding-agent interface instead."
+      });
+    }, timeoutMs);
 
-  return {
-    ok: false,
-    status: "timeout",
-    decision_id: decisionId,
-    instruction: "The visual companion did not receive an answer in time. Surface the same concise choice inside the current coding-agent interface instead."
-  };
+    check();
+  });
 }
 
 async function handleTool(name, args, projectDir, fallbackSessionId) {

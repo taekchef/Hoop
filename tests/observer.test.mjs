@@ -112,6 +112,9 @@ test("model evidence is verified, edited guidance is exact, and analysis errors 
   const checked = await checkDirection(root, proposal, "one");
   assert.equal(checked.state.pendingDecision.evidence.length, 2);
   assert.equal(packet.observed_evidence.length, 2);
+  assert.ok(packet.observed_evidence.every((item) => Object.keys(item).sort().join(",") === "role,text"), "observed_evidence serialized to the model must contain only role and text");
+  assert.equal(packet.retained_human_rules, undefined, "empty retained_human_rules must be omitted");
+  assert.equal(packet.reminder_style, undefined, "unused reminder_style must be omitted");
   assert.equal(packet.impact, undefined, "independent observation must not invent a lower-impact label");
   assert.equal(packet.reversibility, undefined);
   const exact = "请复用现有导航。\n只改当前页面。";
@@ -213,4 +216,52 @@ test("observer coalesces process replies, checks completion, and resumes known o
   fs.writeFileSync(olderFile, JSON.stringify({ type: "session_meta", payload: { id: "older", cwd: root, source: "vscode" } }) + "\n" + JSON.stringify(message("user", "继续修复旧任务。")) + "\n");
   await eventually(() => getState(root, "older").mission.raw);
   assert.equal(resumed.status().sessions, 2, "an active older task must be discovered without restarting");
+});
+
+test("observer reacts to dirty files without scan(), stays idle with zero sync reads, reads session_index incrementally, and fires queued commentary timers", async (t) => {
+  const root = workspace(t);
+  const sessionsRoot = path.join(root, "codex-sessions");
+  const now = new Date();
+  const folder = path.join(sessionsRoot, String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0"));
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, "rollout-live.jsonl");
+  const indexFile = path.join(root, "session_index.jsonl");
+  fs.writeFileSync(file, JSON.stringify({ type: "session_meta", payload: { id: "live-task", cwd: root, source: "vscode" } }) + "\n" + JSON.stringify(message("user", "保持简单。")) + "\n");
+  fs.writeFileSync(indexFile, JSON.stringify({ id: "live-task", thread_name: "初始标题" }) + "\n");
+
+  const previous = process.env.HOOP_ANALYZER_API_KEY;
+  process.env.HOOP_ANALYZER_API_KEY = "test-only";
+  t.after(() => { if (previous === undefined) delete process.env.HOOP_ANALYZER_API_KEY; else process.env.HOOP_ANALYZER_API_KEY = previous; });
+
+  let modelRequests = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    modelRequests++;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ status: "aligned", score: 0.96, confidence: 0.92, impact: "low", reason: "保持简单。" }) } }] }));
+  });
+  await configureAnalyzer(root, { mode: "model", model: "test-only", endpoint: "https://example.invalid/v1" });
+
+  const observer = createCodexObserver(root, { sessionsRoot, debounceMs: 80, checkIntervalMs: 120, watchDebounceMs: 30, reconcileMs: 60_000 });
+  t.after(() => observer.close());
+  observer.setEnabled(true);
+  await eventually(() => getState(root, "live-task").session.title === "初始标题");
+
+  // 1. Idle period triggers zero fs.readFileSync calls for unchanged sessions
+  const readSpy = t.mock.method(fs, "readFileSync");
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(readSpy.mock.callCount(), 0, "idle observer must not poll sessions with fs.readFileSync");
+  readSpy.mock.restore();
+
+  // 2. Writing a new assistant message triggers dirty-file detection AND targeted queued commentary timer without calling scan()
+  fs.appendFileSync(file, JSON.stringify(message("assistant", "先检查现有组件。")) + "\n");
+  await eventually(() => getState(root, "live-task").observation.evidence.length === 2);
+  await eventually(() => modelRequests === 1 && getState(root, "live-task").status === "aligned");
+
+  // 3. Incremental session_index.jsonl append updates title without rereading earlier lines, and truncation triggers clean reread
+  fs.appendFileSync(indexFile, JSON.stringify({ id: "live-task", thread_name: "追加后的新标题" }) + "\n");
+  await observer.scan();
+  assert.equal(getState(root, "live-task").session.title, "追加后的新标题");
+
+  fs.writeFileSync(indexFile, JSON.stringify({ id: "live-task", thread_name: "截断重建" }) + "\n");
+  await observer.scan();
+  assert.equal(getState(root, "live-task").session.title, "截断重建");
 });

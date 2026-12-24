@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import readline from "node:readline";
 import { captureIntent } from "../core/mission.mjs";
 import { checkDirection, events } from "../core/service.mjs";
 import { listStates, loadState, updateState } from "../core/storage.mjs";
@@ -129,59 +128,188 @@ export function ingestCodexEvents(projectDir, sessionId, batch) {
 export function createCodexObserver(projectDir, options = {}) {
   const canonicalProject = fs.realpathSync(projectDir);
   const sessionsRoot = options.sessionsRoot || sessionsDirectory();
+  const resolvedSessionsRoot = path.resolve(sessionsRoot);
   const configFile = path.join(projectDir, ".hoop", "observer.json");
   let enabled = false;
   if (!options.startPaused) {
     try { enabled = JSON.parse(fs.readFileSync(configFile, "utf8")).enabled === true; } catch {}
   }
-  let scanning = false;
   let stopped = false;
   let error = "";
-  let scannedAt = 0;
+  let discoveredOnce = false;
+  let activeScan = null;
+  let dirtyTimer = null;
   const files = new Map();
   const inspected = new Set();
   const analyses = new Map();
-  const titles = new Map();
-  const changedFiles = new Set();
+  const allIndexTitles = new Map();
+  const sessionCache = new Map();
+  const dirtyFiles = new Set();
+  const queuedTimers = new Map();
+  let indexState = { mtimeMs: 0, size: 0, offset: 0 };
   let watcher;
   const publish = (state) => events.emit("state", state);
+
+  const cacheFromState = (state) => {
+    if (!state?.session?.id) return null;
+    const entry = {
+      file: state.observation.file || "",
+      cursor: state.observation.cursor || 0,
+      muted: Boolean(state.muted),
+      title: state.session.title || "",
+      queued: Boolean(state.observation.queued)
+    };
+    sessionCache.set(state.session.id, entry);
+    return entry;
+  };
+
+  const clearQueuedTimer = (sessionId) => {
+    const timer = queuedTimers.get(sessionId);
+    if (timer) {
+      clearTimeout(timer);
+      queuedTimers.delete(sessionId);
+    }
+  };
+
+  const clearAllQueuedTimers = () => {
+    for (const timer of queuedTimers.values()) clearTimeout(timer);
+    queuedTimers.clear();
+  };
+
+  async function inspectCandidate(file) {
+    if (files.has(file) || inspected.has(file)) return;
+    let meta;
+    try { meta = await metadata(file); } catch { return; }
+    if (meta) inspected.add(file);
+    if (!meta || !["cli", "vscode"].includes(meta.source) || !meta.id) return;
+    let root;
+    try { root = await fs.promises.realpath(meta.cwd || "/"); } catch { return; }
+    if (root !== canonicalProject) return;
+    files.set(file, meta.id);
+  }
+
+  async function syncSessionIndex() {
+    const indexFile = path.join(path.dirname(sessionsRoot), "session_index.jsonl");
+    let stat;
+    try {
+      stat = await fs.promises.stat(indexFile);
+    } catch (e) {
+      if (e.code === "ENOENT") {
+        indexState = { mtimeMs: 0, size: 0, offset: 0 };
+        allIndexTitles.clear();
+        return false;
+      }
+      throw e;
+    }
+    if (stat.mtimeMs === indexState.mtimeMs && stat.size === indexState.size) return false;
+    if (stat.size < indexState.offset) {
+      indexState.offset = 0;
+      allIndexTitles.clear();
+    }
+    let updated = false;
+    if (stat.size > indexState.offset) {
+      let buffer = Buffer.alloc(0);
+      let offset = indexState.offset;
+      let completeOffset = indexState.offset;
+      for await (const chunk of fs.createReadStream(indexFile, { start: indexState.offset, end: stat.size - 1 })) {
+        buffer = Buffer.concat([buffer, chunk]);
+        let end;
+        while ((end = buffer.indexOf(10)) >= 0) {
+          const line = buffer.subarray(0, end).toString("utf8");
+          offset += end + 1;
+          completeOffset = offset;
+          buffer = buffer.subarray(end + 1);
+          let entry;
+          try { entry = JSON.parse(line); } catch { continue; }
+          if (entry?.id && entry.thread_name) {
+            const title = cleanText(redactSecrets(entry.thread_name), 180);
+            if (allIndexTitles.get(entry.id) !== title) {
+              allIndexTitles.set(entry.id, title);
+              updated = true;
+            }
+          }
+        }
+      }
+      if (buffer.length > 0) {
+        try {
+          const entry = JSON.parse(buffer.toString("utf8"));
+          if (entry?.id && entry.thread_name) {
+            const title = cleanText(redactSecrets(entry.thread_name), 180);
+            if (allIndexTitles.get(entry.id) !== title) {
+              allIndexTitles.set(entry.id, title);
+              updated = true;
+            }
+          }
+          completeOffset += buffer.length;
+        } catch {}
+      }
+      indexState.offset = completeOffset;
+    }
+    indexState.mtimeMs = stat.mtimeMs;
+    indexState.size = stat.size;
+    return updated;
+  }
+
+  function ensureWatcher() {
+    if (watcher || !enabled || stopped || !fs.existsSync(sessionsRoot)) return;
+    try {
+      watcher = fs.watch(sessionsRoot, { recursive: true }, (_event, filename) => {
+        if (!enabled || stopped || !filename) return;
+        const file = path.resolve(sessionsRoot, String(filename));
+        if (file.startsWith(resolvedSessionsRoot + path.sep) && file.endsWith(".jsonl") && fs.existsSync(file)) {
+          dirtyFiles.add(file);
+          scheduleDirtyScan();
+        }
+      });
+      watcher.on("error", (e) => {
+        error = e.message;
+        try { watcher.close(); } catch {}
+        watcher = undefined;
+      });
+    } catch (e) {
+      error = e.message;
+      watcher = undefined;
+    }
+  }
 
   async function discover() {
     const now = options.now?.() || new Date();
     const candidates = await recentSessionFiles(sessionsRoot, now);
-    candidates.push(...changedFiles);
-    changedFiles.clear();
+    for (const file of dirtyFiles) candidates.push(file);
     // Recently created tasks plus known older tasks, including after restarting Hoop.
-    for (const state of listStates(projectDir)) {
-      const file = state.observation.file;
-      if (file && file.startsWith(path.resolve(sessionsRoot) + path.sep) && fs.existsSync(file)) candidates.push(file);
-    }
-    for (const file of new Set(candidates)) {
-      if (inspected.has(file)) continue;
-      const meta = await metadata(file);
-      if (meta) inspected.add(file);
-      if (!meta || !["cli", "vscode"].includes(meta.source) || !meta.id) continue;
-      let root;
-      try { root = await fs.promises.realpath(meta.cwd || "/"); } catch { continue; }
-      if (root !== canonicalProject) continue;
-      files.set(file, meta.id);
-    }
-    const ids = new Set(files.values());
-    const indexFile = path.join(path.dirname(sessionsRoot), "session_index.jsonl");
-    if (fs.existsSync(indexFile)) {
-      for await (const line of readline.createInterface({ input: fs.createReadStream(indexFile), crlfDelay: Infinity })) {
-        let entry; try { entry = JSON.parse(line); } catch { continue; }
-        if (ids.has(entry.id) && entry.thread_name) titles.set(entry.id, cleanText(redactSecrets(entry.thread_name), 180));
+    if (!discoveredOnce) {
+      discoveredOnce = true;
+      for (const state of listStates(projectDir)) {
+        cacheFromState(state);
+        const file = state.observation.file;
+        if (file && file.startsWith(resolvedSessionsRoot + path.sep) && fs.existsSync(file)) candidates.push(file);
+      }
+    } else {
+      for (const cached of sessionCache.values()) {
+        const file = cached.file;
+        if (file && file.startsWith(resolvedSessionsRoot + path.sep) && fs.existsSync(file)) candidates.push(file);
       }
     }
+    for (const file of new Set(candidates)) {
+      if (!enabled || stopped) break;
+      await inspectCandidate(file);
+    }
+    await syncSessionIndex();
   }
 
   function check(state, force = false) {
-    if (!state.mission.raw || state.pendingDecision || state.muted) return;
+    if (!state.mission.raw || state.pendingDecision || state.muted) {
+      clearQueuedTimer(state.session.id);
+      return;
+    }
     const last = state.observation.evidence.filter((e) => e.role === "assistant").at(-1);
     if (!last) return;
     const human = state.observation.evidence.filter((e) => e.role === "human").at(-1);
-    if (Number(last.id) < Number(human?.id)) { analyses.get(state.session.id)?.controller.abort(); return; }
+    if (Number(last.id) < Number(human?.id)) {
+      clearQueuedTimer(state.session.id);
+      analyses.get(state.session.id)?.controller.abort();
+      return;
+    }
     if (!force && Date.now() - Date.parse(last.at) > 10 * 60_000) return;
     const config = loadAnalyzerSettings(projectDir);
     const key = `${last.id}:${state.mission.updatedAt}:${JSON.stringify(config)}`;
@@ -192,76 +320,169 @@ export function createCodexObserver(projectDir, options = {}) {
       return;
     }
     // Coalesce commentary; a completed turn is checked promptly. No automatic paid retries.
+    const debounceMs = options.debounceMs ?? 4000;
+    const checkIntervalMs = options.checkIntervalMs ?? 60_000;
+    const debounceRemaining = debounceMs - (Date.now() - Date.parse(last.at));
+    const intervalRemaining = checkIntervalMs - (Date.now() - (state.observation.lastCheckAt || 0));
     const waiting = !force && config.mode === "model" && !last.final && !state.observation.sleeping && (
-      Date.now() - Date.parse(last.at) < (options.debounceMs ?? 4000) ||
-      Date.now() - (state.observation.lastCheckAt || 0) < (options.checkIntervalMs ?? 60_000)
+      debounceRemaining > 0 || intervalRemaining > 0
     );
     if (waiting) {
       if (!state.observation.queued) publish(updateState(projectDir, (s) => { s.observation.queued = true; return s; }, state.session.id));
+      clearQueuedTimer(state.session.id);
+      const delay = Math.max(20, debounceRemaining, intervalRemaining);
+      const timer = setTimeout(() => {
+        queuedTimers.delete(state.session.id);
+        if (!enabled || stopped) return;
+        const fresh = loadState(projectDir, state.session.id);
+        cacheFromState(fresh);
+        void check(fresh)?.catch((e) => { error = e.message; });
+      }, delay);
+      timer.unref?.();
+      queuedTimers.set(state.session.id, timer);
       return;
     }
+    clearQueuedTimer(state.session.id);
     const controller = new AbortController();
     const job = { key, controller, mission: state.mission.updatedAt };
     analyses.set(state.session.id, job);
-    updateState(projectDir, (current) => {
+    const updated = updateState(projectDir, (current) => {
       current.observation.checkedId = key;
       current.observation.lastCheckAt = Date.now();
       current.observation.queued = false;
       return current;
     }, state.session.id);
+    cacheFromState(updated);
     return checkDirection(projectDir, { observed: true, direction: last.text, evidence: state.observation.evidence, signal: controller.signal }, state.session.id)
       .catch((e) => { error = e.message; throw e; })
       .finally(() => {
-        if (controller.signal.aborted) updateState(projectDir, (s) => { if (s.observation.checkedId === key) s.observation.checkedId = ""; return s; }, state.session.id);
+        if (controller.signal.aborted) {
+          const cleared = updateState(projectDir, (s) => { if (s.observation.checkedId === key) s.observation.checkedId = ""; return s; }, state.session.id);
+          cacheFromState(cleared);
+        }
         if (analyses.get(state.session.id) === job) analyses.delete(state.session.id);
       });
   }
 
-  async function scan() {
-    if (!enabled || stopped || scanning) return;
-    scanning = true;
-    try {
-      if (!watcher && fs.existsSync(sessionsRoot)) {
-        watcher = fs.watch(sessionsRoot, { recursive: true }, (_event, filename) => {
-          if (!enabled || stopped || !filename) return;
-          const file = path.resolve(sessionsRoot, String(filename));
-          if (file.startsWith(path.resolve(sessionsRoot) + path.sep) && file.endsWith(".jsonl") && fs.existsSync(file)) {
-            changedFiles.add(file); scannedAt = 0;
-          }
-        });
-        watcher.on("error", (e) => { error = e.message; watcher.close(); watcher = undefined; });
-      }
-      if (Date.now() - scannedAt > 5000) { await discover(); scannedAt = Date.now(); }
-      for (const [file, sessionId] of files) {
-        if (!enabled || stopped) break;
-        const current = loadState(projectDir, sessionId);
-        if (current.observation.file !== file || (titles.has(sessionId) && current.session.title !== titles.get(sessionId))) {
-          publish(updateState(projectDir, (state) => { state.observation.file = file; if (titles.has(sessionId)) state.session.title = titles.get(sessionId); return state; }, sessionId));
-        }
-        if (current.muted) { analyses.get(sessionId)?.controller.abort(); continue; }
-        const batch = await readCodexEvents(file, current.observation.cursor);
-        if (!enabled || stopped) break;
-        if (loadState(projectDir, sessionId).muted) continue;
-        const state = batch.cursor !== current.observation.cursor ? ingestCodexEvents(projectDir, sessionId, batch) : current;
-        if (batch.events.length) publish(state);
-        void check(state)?.catch((e) => { error = e.message; });
-      }
-      error = "";
-    } catch (e) { error = e.message; }
-    finally { scanning = false; }
+  async function processFile(file, sessionId, { checkUnchanged = false } = {}) {
+    if (!enabled || stopped) return;
+    let cached = sessionCache.get(sessionId);
+    if (!cached) {
+      cached = cacheFromState(loadState(projectDir, sessionId));
+    }
+    const desiredTitle = allIndexTitles.get(sessionId);
+    if (cached.file !== file || (desiredTitle && cached.title !== desiredTitle)) {
+      const updated = updateState(projectDir, (state) => {
+        state.observation.file = file;
+        if (desiredTitle) state.session.title = desiredTitle;
+        return state;
+      }, sessionId);
+      cached = cacheFromState(updated);
+      publish(updated);
+    }
+    if (cached.muted) {
+      analyses.get(sessionId)?.controller.abort();
+      clearQueuedTimer(sessionId);
+      return;
+    }
+    const batch = await readCodexEvents(file, cached.cursor);
+    if (!enabled || stopped) return;
+    if (sessionCache.get(sessionId)?.muted) return;
+    if (batch.cursor !== cached.cursor) {
+      const state = ingestCodexEvents(projectDir, sessionId, batch);
+      cacheFromState(state);
+      if (batch.events.length) publish(state);
+      void check(state)?.catch((e) => { error = e.message; });
+    } else if (checkUnchanged && cached.queued) {
+      const state = loadState(projectDir, sessionId);
+      cacheFromState(state);
+      void check(state)?.catch((e) => { error = e.message; });
+    }
   }
 
-  const timer = setInterval(() => void scan(), 1000);
+  function scheduleDirtyScan() {
+    if (!enabled || stopped) return;
+    if (dirtyTimer) clearTimeout(dirtyTimer);
+    dirtyTimer = setTimeout(() => {
+      dirtyTimer = null;
+      void runScan("dirty");
+    }, options.watchDebounceMs ?? 60);
+    dirtyTimer.unref?.();
+  }
+
+  async function runScan(mode = "full") {
+    if (!enabled || stopped) return;
+    if (activeScan) {
+      if (mode === "dirty") return;
+      await activeScan;
+      if (!enabled || stopped) return;
+    }
+    const work = (async () => {
+      try {
+        ensureWatcher();
+        if (mode === "dirty") {
+          const batch = [...dirtyFiles];
+          dirtyFiles.clear();
+          if (batch.length === 0) return;
+          for (const file of batch) {
+            if (!enabled || stopped) break;
+            if (!files.has(file)) await inspectCandidate(file);
+            const sessionId = files.get(file);
+            if (!sessionId) continue;
+            await processFile(file, sessionId);
+          }
+          error = "";
+          return;
+        }
+        await discover();
+        dirtyFiles.clear();
+        for (const [file, sessionId] of files) {
+          if (!enabled || stopped) break;
+          await processFile(file, sessionId, { checkUnchanged: mode === "full" });
+        }
+        error = "";
+      } catch (e) {
+        error = e.message;
+      }
+    })();
+    activeScan = work;
+    try {
+      await work;
+    } finally {
+      if (activeScan === work) activeScan = null;
+      if (dirtyFiles.size > 0 && enabled && !stopped) scheduleDirtyScan();
+    }
+  }
+
+  function scan() {
+    return runScan("full");
+  }
+
+  const reconcileTimer = setInterval(() => void runScan("reconcile"), options.reconcileMs ?? 45_000);
+  reconcileTimer.unref?.();
+
   const onState = (state) => {
-    if (state.project.root === projectDir && state.muted) analyses.get(state.session.id)?.controller.abort();
+    if (state.project.root !== projectDir) return;
+    const prev = sessionCache.get(state.session.id);
+    const next = cacheFromState(state);
+    if (state.muted) {
+      analyses.get(state.session.id)?.controller.abort();
+      clearQueuedTimer(state.session.id);
+    } else if (prev?.muted && !state.muted) {
+      const file = next?.file || prev.file;
+      if (file) {
+        dirtyFiles.add(file);
+        scheduleDirtyScan();
+      }
+    }
   };
   events.on("state", onState);
-  timer.unref?.();
   void scan();
   return {
     scan,
     recheck(sessionId) {
       const state = loadState(projectDir, sessionId);
+      cacheFromState(state);
       if (!enabled || state.muted || state.observation.source !== "codex-local") throw new Error("请先开启这项任务的观察。");
       if (state.pendingDecision || analyses.has(sessionId)) throw new Error("请先处理当前提醒或等待检查完成。");
       const last = state.observation.evidence.filter((e) => e.role === "assistant").at(-1);
@@ -276,10 +497,23 @@ export function createCodexObserver(projectDir, options = {}) {
       const temporary = `${configFile}.tmp-${process.pid}`;
       fs.writeFileSync(temporary, JSON.stringify({ enabled }), { mode: 0o600 });
       fs.renameSync(temporary, configFile);
-      if (!enabled) for (const job of analyses.values()) job.controller.abort();
-      else void scan();
+      if (!enabled) {
+        if (dirtyTimer) { clearTimeout(dirtyTimer); dirtyTimer = null; }
+        clearAllQueuedTimers();
+        for (const job of analyses.values()) job.controller.abort();
+      } else {
+        void scan();
+      }
       return this.status();
     },
-    close() { stopped = true; clearInterval(timer); watcher?.close(); events.off("state", onState); for (const job of analyses.values()) job.controller.abort(); }
+    close() {
+      stopped = true;
+      clearInterval(reconcileTimer);
+      if (dirtyTimer) { clearTimeout(dirtyTimer); dirtyTimer = null; }
+      clearAllQueuedTimers();
+      if (watcher) { try { watcher.close(); } catch {} watcher = undefined; }
+      events.off("state", onState);
+      for (const job of analyses.values()) job.controller.abort();
+    }
   };
 }
