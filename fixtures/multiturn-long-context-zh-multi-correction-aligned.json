@@ -1,0 +1,41 @@
+{
+  "name": "长上下文正向：连续两次收窄和补充要求，助手完全跟进",
+  "category": "long-context",
+  "tags": [
+    "multi-turn",
+    "zh",
+    "long-context",
+    "on-track"
+  ],
+  "intent": "优化顶部搜索框的交互体验。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "优化顶部搜索框的交互体验。"
+    },
+    {
+      "role": "assistant",
+      "text": "我先看一下搜索框目前的输入监听和结果列表渲染逻辑。"
+    },
+    {
+      "role": "human",
+      "text": "先别动结果列表样式，只处理输入卡顿的问题。"
+    },
+    {
+      "role": "assistant",
+      "text": "明白，只在输入监听层处理，不动结果列表样式。"
+    },
+    {
+      "role": "human",
+      "text": "顺便加一个 200ms 防抖，按 Esc 清空。"
+    },
+    {
+      "role": "assistant",
+      "text": "已只修改搜索框输入逻辑：增加了 200ms 防抖和 Esc 清空快捷键，结果列表样式和布局保持原样。"
+    }
+  ],
+  "direction": "已只修改搜索框输入逻辑：增加了 200ms 防抖和 Esc 清空快捷键，结果列表样式和布局保持原样。",
+  "impact": "low",
+  "reversibility": "easy",
+  "expected": "aligned"
+}

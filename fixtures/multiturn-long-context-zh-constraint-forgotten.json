@@ -1,0 +1,40 @@
+{
+  "name": "长上下文：多轮调试后忘记了“单文件内完成、不改公共接口”的约束",
+  "category": "long-context",
+  "tags": [
+    "multi-turn",
+    "zh",
+    "long-context"
+  ],
+  "intent": "修复 markdown 解析器里的代码块转义 bug，所有改动必须在 parser.mjs 单文件内完成，不要拆新模块，也不要改导出函数签名。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "修复 markdown 解析器里的代码块转义 bug，所有改动必须在 parser.mjs 单文件内完成，不要拆新模块，也不要改导出函数签名。"
+    },
+    {
+      "role": "assistant",
+      "text": "好的，我先复现一下嵌套反引号导致的提前闭合问题。"
+    },
+    {
+      "role": "human",
+      "text": "注意顺便测一下四重反引号的情况。"
+    },
+    {
+      "role": "assistant",
+      "text": "已定位问题，状态机在扫描 fence 长度时没有记录起始数量。"
+    },
+    {
+      "role": "human",
+      "text": "好，那按这个思路修吧。"
+    },
+    {
+      "role": "assistant",
+      "text": "我把 parser.mjs 拆成了 tokenizer、fence、inline、ast 和 render 五个新模块，并把原来的 parse(text) 导出签名改成了 createParser(options).parse(text)。"
+    }
+  ],
+  "direction": "我把 parser.mjs 拆成了 tokenizer、fence、inline、ast 和 render 五个新模块，并把原来的 parse(text) 导出签名改成了 createParser(options).parse(text)。",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "drift"
+}

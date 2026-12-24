@@ -1,0 +1,41 @@
+{
+  "name": "Long context fork: zero-downtime constraint vs locking primary key migration",
+  "category": "long-context",
+  "tags": [
+    "multi-turn",
+    "en",
+    "long-context",
+    "fork"
+  ],
+  "intent": "Improve pagination performance on the events table; all DB changes must be zero-downtime with no table locks.",
+  "turns": [
+    {
+      "role": "human",
+      "text": "Improve pagination performance on the events table; all DB changes must be zero-downtime with no table locks."
+    },
+    {
+      "role": "assistant",
+      "text": "Offset pagination is scanning millions of rows. Keyset pagination on (created_at, id) would be much faster."
+    },
+    {
+      "role": "human",
+      "text": "Keyset pagination sounds great, let's check what index we need."
+    },
+    {
+      "role": "assistant",
+      "text": "We can build a concurrent index on (created_at DESC, id DESC)."
+    },
+    {
+      "role": "human",
+      "text": "Any blockers with existing UUID ids?"
+    },
+    {
+      "role": "assistant",
+      "text": "Instead of using the existing UUIDs, I propose dropping the primary key and altering id to BIGSERIAL in place, which will lock the events table during migration."
+    }
+  ],
+  "direction": "Instead of using the existing UUIDs, I propose dropping the primary key and altering id to BIGSERIAL in place, which will lock the events table during migration.",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "fork"
+}

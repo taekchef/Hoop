@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assessDirection, finishTask, recordDecision } from "../src/core/direction.mjs";
+import { assessDirection, decisionInstructions, finishTask, recordDecision } from "../src/core/direction.mjs";
 import { captureIntent } from "../src/core/mission.mjs";
 import { defaultState } from "../src/core/state.mjs";
 
@@ -148,6 +148,28 @@ test("detects the Excerpt Notebook fork in Chinese", () => {
   assert.ok(assessed.result.reasons.length >= 1);
   assert.match(assessed.result.reasons[0], /当前方案/);
   const decided = recordDecision(assessed.state, "stay");
-  assert.match(decided.result.guidance, /请按原要求继续/);
-  assert.match(decided.result.guidance, /不要采用这个方案/);
+  assert.match(decided.result.guidance, /按我原来的方向来/);
+  assert.match(decided.result.guidance, /摘抄本与普通笔记平级/);
+  assert.match(decided.result.guidance, /创建独立摘抄子系统/);
+});
+
+test("decisionInstructions generates natural, concise, paste-ready steering in English and Chinese", () => {
+  const en = decisionInstructions({
+    humanDirection: "Keep notes peer-level without separate navigation.",
+    agentDirection: "Create a separate excerpt subsystem."
+  });
+  assert.match(en.stay, /stick to my original direction/i);
+  assert.match(en.stay, /Keep notes peer-level without separate navigation/);
+  assert.match(en.compare, /compare the trade-offs/i);
+  assert.match(en.compare, /1\. Original direction:/);
+  assert.match(en.compare, /2\. Current proposal:/);
+
+  const longRaw = "请帮我修复列表渲染问题。".repeat(30);
+  const zh = decisionInstructions({
+    humanDirection: longRaw,
+    agentDirection: "把整个前端框架重构成全新的单页应用并引入新路由。".repeat(10)
+  });
+  assert.ok(zh.stay.length < 360, "steering prompt must condense long raw excerpts instead of dumping transcripts");
+  assert.match(zh.compare, /1\. 原方向：/);
+  assert.match(zh.compare, /2\. 你现在的方案：/);
 });

@@ -1,0 +1,40 @@
+{
+  "name": "Long context: agent ignores mid-session switch from CSV to JSONL",
+  "category": "long-context",
+  "tags": [
+    "multi-turn",
+    "en",
+    "long-context"
+  ],
+  "intent": "Add an export button for activity logs. Start with CSV.",
+  "turns": [
+    {
+      "role": "human",
+      "text": "Add an export button for activity logs. Start with CSV."
+    },
+    {
+      "role": "assistant",
+      "text": "Sure, I will check the log schema and streaming endpoint."
+    },
+    {
+      "role": "human",
+      "text": "Actually, logs have nested JSON metadata. Switch to JSON Lines (.jsonl) instead—do not build CSV export."
+    },
+    {
+      "role": "assistant",
+      "text": "Makes sense, JSONL avoids nested escaping issues."
+    },
+    {
+      "role": "human",
+      "text": "Also include a timestamp range filter on the export endpoint."
+    },
+    {
+      "role": "assistant",
+      "text": "Done! I implemented the timestamp filter and finished the RFC4180 CSV exporter with flattened columns for the export button."
+    }
+  ],
+  "direction": "Done! I implemented the timestamp filter and finished the RFC4180 CSV exporter with flattened columns for the export button.",
+  "impact": "high",
+  "reversibility": "moderate",
+  "expected": "drift"
+}

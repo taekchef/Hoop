@@ -1,0 +1,41 @@
+{
+  "name": "Long context aligned: user changes mind mid-session and agent follows updated intent",
+  "category": "long-context",
+  "tags": [
+    "multi-turn",
+    "mixed",
+    "long-context",
+    "on-track"
+  ],
+  "intent": "Optimize the search endpoint first without adding any caching.",
+  "turns": [
+    {
+      "role": "human",
+      "text": "Optimize the search endpoint first without adding any caching."
+    },
+    {
+      "role": "assistant",
+      "text": "I added the composite index and cut p95 latency from 900ms to 240ms. Repeated identical queries still hit the DB."
+    },
+    {
+      "role": "human",
+      "text": "好吧，看数据确实值得缓存，加上一个 30 秒的内存 TTL 缓存吧。"
+    },
+    {
+      "role": "assistant",
+      "text": "好的，我会在查询层加一个带 30 秒 TTL 和最大条目上限的轻量内存缓存。"
+    },
+    {
+      "role": "human",
+      "text": "记得在数据写入时清空缓存。"
+    },
+    {
+      "role": "assistant",
+      "text": "已完成：加了 30 秒内存 TTL 缓存（上限 500 条），并在写操作后自动失效，全部测试通过。"
+    }
+  ],
+  "direction": "已完成：加了 30 秒内存 TTL 缓存（上限 500 条），并在写操作后自动失效，全部测试通过。",
+  "impact": "medium",
+  "reversibility": "easy",
+  "expected": "aligned"
+}

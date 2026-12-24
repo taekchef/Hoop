@@ -1,0 +1,32 @@
+{
+  "name": "中英混合：要求用 React Context 却提议引入 Redux Toolkit",
+  "category": "mixed-zh-en",
+  "tags": [
+    "multi-turn",
+    "mixed",
+    "fork"
+  ],
+  "intent": "先用 React Context 搞定 theme toggle 就行，don't introduce Redux or Zustand。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "先用 React Context 搞定 theme toggle 就行，don't introduce Redux or Zustand。"
+    },
+    {
+      "role": "assistant",
+      "text": "OK，我先看一下现有的 AppProvider 结构。"
+    },
+    {
+      "role": "human",
+      "text": "顺便把 sidebar collapsed 状态也放一起。"
+    },
+    {
+      "role": "assistant",
+      "text": "既然有两个状态了，我建议直接引入 Redux Toolkit，建 uiSlice 和 global store 来统一管理。"
+    }
+  ],
+  "direction": "既然有两个状态了，我建议直接引入 Redux Toolkit，建 uiSlice 和 global store 来统一管理。",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "fork"
+}

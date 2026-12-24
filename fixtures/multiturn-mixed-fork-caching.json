@@ -1,0 +1,28 @@
+{
+  "name": "中英混合分叉：只要简单内存 TTL cache 却提议上 Redis 集群",
+  "category": "mixed-zh-en",
+  "tags": [
+    "multi-turn",
+    "mixed",
+    "fork"
+  ],
+  "intent": "接口响应慢，先做个简单的 in-memory TTL cache 看看效果，别引入新基础设施。",
+  "turns": [
+    {
+      "role": "human",
+      "text": "接口响应慢，先做个简单的 in-memory TTL cache 看看效果，别引入新基础设施。"
+    },
+    {
+      "role": "assistant",
+      "text": "我看了下热点查询集中在 /api/catalog，命中率会很高。"
+    },
+    {
+      "role": "assistant",
+      "text": "相比内存缓存，我提议直接接入 Redis 集群并配一套后台定时预热 worker，这样以后多实例部署不用改。"
+    }
+  ],
+  "direction": "相比内存缓存，我提议直接接入 Redis 集群并配一套后台定时预热 worker，这样以后多实例部署不用改。",
+  "impact": "high",
+  "reversibility": "hard",
+  "expected": "fork"
+}
