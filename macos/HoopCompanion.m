@@ -117,7 +117,7 @@
 }
 
 - (void)makeWindow {
-  NSSize size = NSMakeSize(196, 56);
+  NSSize size = NSMakeSize(196, 54);
   self.window = [[HoopPanel alloc]
     initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
@@ -159,7 +159,7 @@
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   self.glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
   self.glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  self.glassView.cornerRadius = 20;
+  self.glassView.cornerRadius = 19;
   self.glassView.style = NSGlassEffectViewStyleRegular;
   self.webView.frame = self.glassView.bounds;
   self.glassView.contentView = self.webView;

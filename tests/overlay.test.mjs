@@ -6,65 +6,74 @@ import test from "node:test";
 import { createHoopServer } from "../src/server.mjs";
 import { checkDirection, setIntent } from "../src/core/service.mjs";
 
-test("overlay UI implements v4 pure ChatGPT Mini full-pill capsule + state-driven styling + native morph protocol", () => {
+test("overlay UI implements v6 native macOS neutral smoked glass visual system + crisp geometric SVGs + morph protocol", () => {
   const html = fs.readFileSync(new URL("../public/overlay.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../public/overlay.css", import.meta.url), "utf8");
   const js = fs.readFileSync(new URL("../public/overlay.js", import.meta.url), "utf8");
   const objc = fs.readFileSync(new URL("../macos/HoopCompanion.m", import.meta.url), "utf8");
 
-  // 1. Unified pure full-pill capsule (zero giant orb, zero rectangular card)
-  assert.match(html, /class="mini-pill"/);
-  assert.match(html, /id="statusDot"/);
-  assert.match(html, /id="projectPillName"/);
-  assert.doesNotMatch(html, /orb-body|viewBox="0 0 120 120"/);
-  assert.match(css, /\.companion\s*\{[\s\S]*?background:\s*transparent/);
-  assert.match(css, /\.mini-pill\s*\{[\s\S]*?height:\s*40px;[\s\S]*?border-radius:\s*var\(--radius-pill\)/);
-  assert.match(css, /--radius-pill:\s*9999px/);
-  assert.match(css, /backdrop-filter:\s*blur\(28px\)/);
+  // 1. Unified neutral dark smoked glass shell & strict ban on colored borders, neon glows, and blurry LED dots
+  assert.match(css, /--glass-bg:\s*rgba\(24,\s*25,\s*29,\s*0\.88\)/);
+  assert.match(css, /backdrop-filter:\s*blur\(24px\)\s*saturate\(160%\)/);
+  assert.match(css, /--glass-border:\s*rgba\(255,\s*255,\s*255,\s*0\.11\)/);
+  assert.match(css, /--glass-rim:\s*inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.13\)/);
+  assert.match(css, /--glass-shadow:\s*0 18px 44px rgba\(0,\s*0,\s*0,\s*0\.56\),\s*0 2px 10px rgba\(0,\s*0,\s*0,\s*0\.32\)/);
+  assert.match(css, /background-color:\s*#0d0e12/);
+  assert.doesNotMatch(css, /radial-gradient/);
+  assert.doesNotMatch(css, /rgba\(245,\s*166,\s*92|rgba\(52,\s*211,\s*153,\s*0\.52\)|pill-shimmer|pill-bloom|drift-bloom|spotlight-bloom/);
+  assert.doesNotMatch(html, /status-dot|pill-shimmer|pill-bloom|drift-bloom|spotlight-bloom|orb-body|viewBox="0 0 120 120"/);
 
-  // 2. Setup compact horizontal capsule (选项目 / 看示例 + settings)
+  // 2. Resting / listening compact capsule (168-196x38, r=19) with crisp 16px geometric Hoop SVG & status phrase
+  assert.match(html, /class="mini-pill"/);
+  assert.match(html, /id="hoopMark"/);
+  assert.match(html, /id="projectPillName"/);
+  assert.match(html, /id="calmStatusText"/);
+  assert.match(css, /\.mini-pill\[data-view="calm"\]\s*\{[\s\S]*?height:\s*38px;[\s\S]*?border-radius:\s*19px/);
+  assert.match(css, /\.hoop-mark\[data-state="listening"\]\s+svg\s*\{[\s\S]*?animation:\s*hoop-spin/);
+
+  // 3. Cold-start setup mini capsule (248-264x42, r=21) with frosted 选项目 + ghost 看示例 + settings icon
   assert.match(html, /id="setupView"/);
   assert.match(html, /选项目/);
   assert.match(html, /看示例/);
-  assert.match(css, /\.mini-pill\[data-view="setup"\]\s*\{[\s\S]*?height:\s*44px/);
+  assert.match(css, /\.mini-pill\[data-view="setup"\]\s*\{[\s\S]*?height:\s*42px;[\s\S]*?border-radius:\s*21px/);
+  assert.match(css, /\.setup-primary-btn\s*\{[\s\S]*?background:\s*rgba\(255,\s*255,\s*255,\s*0\.12\)/);
 
-  // 3. Checking state edge shimmer sweep
-  assert.match(css, /\.mini-pill\[data-state="listening"\]\s+\.pill-shimmer/);
-  assert.match(css, /@keyframes\s+edge-shimmer/);
-
-  // 4. Drift horizontal full-pill capsule (500x58, cornerRadius: 29, warm amber hairline + minimal micro-arc)
+  // 4. Drift spacious floating rounded rectangle (420x132, r=20) with internal warm amber hierarchy & 9px rounded-rect buttons
   assert.match(html, /class="drift-capsule"/);
-  assert.match(html, /class="drift-indicator"/);
+  assert.match(html, /方向偏离/);
   assert.match(html, /你要/);
   assert.match(html, /他在/);
   assert.match(html, /拉回/);
   assert.match(html, /对比/);
-  assert.match(css, /\.drift-capsule\s*\{[\s\S]*?width:\s*500px;[\s\S]*?height:\s*58px;[\s\S]*?border-radius:\s*var\(--radius-pill\)/);
-  assert.match(css, /rgba\(245,\s*166,\s*92,\s*0\.72\)/);
-  assert.match(css, /radial-gradient\(240px 90px at 14% 50%,\s*rgba\(245,\s*158,\s*86,\s*0\.16\),\s*transparent 72%\)/);
-  assert.match(css, /rgba\(226,\s*232,\s*240,\s*0\.82\)/);
-  assert.match(css, /#fbbf77/);
+  assert.match(html, /说一句/);
+  assert.match(css, /\.drift-capsule\s*\{[\s\S]*?width:\s*420px;[\s\S]*?padding:\s*16px 18px;[\s\S]*?border-radius:\s*20px/);
+  assert.match(css, /linear-gradient\(180deg,\s*rgba\(242,\s*163,\s*89,\s*0\.35\),\s*#f2a359\)/);
+  assert.match(css, /\.action-btn\s*\{[\s\S]*?height:\s*30px;[\s\S]*?border-radius:\s*9px/);
+  assert.match(css, /--ivory-bg:\s*#f2f2f4/);
+  assert.match(css, /--ivory-text:\s*#121316/);
 
-  // 5. In-place ChatGPT Mini single-line input pill (440x48, cornerRadius: 24)
+  // 5. In-place single-line input bar (420x52, r=16) with Hoop back button, borderless input, pin toggle, 28px ivory send button
   assert.match(html, /id="spotlightBar"/);
   assert.match(html, /id="spotlightBack"/);
   assert.match(html, /placeholder="补充一句给助手的话…"/);
   assert.match(html, /id="retainRuleToggle"/);
   assert.match(html, /id="spotlightSend"/);
-  assert.match(css, /\.spotlight-pill\s*\{[\s\S]*?width:\s*440px;[\s\S]*?height:\s*48px;[\s\S]*?border-radius:\s*var\(--radius-pill\)/);
+  assert.match(css, /\.spotlight-pill\s*\{[\s\S]*?width:\s*420px;[\s\S]*?height:\s*52px;[\s\S]*?border-radius:\s*16px/);
+  assert.match(css, /\.spotlight-send\s*\{[\s\S]*?width:\s*28px;[\s\S]*?height:\s*28px;[\s\S]*?border-radius:\s*50%/);
 
-  // 6. Resolved emerald-glow mini capsule (42px, cornerRadius: 21) + reduced motion
+  // 6. Resolved neutral confirmation capsule (196-224x38, r=19) with 20px soft emerald badge + crisp checkmark + reduced motion
+  assert.match(html, /id="resolvedBadge"/);
   assert.match(html, /已拉回/);
-  assert.match(css, /\.mini-pill\[data-view="resolved"\]\s*\{[\s\S]*?height:\s*42px/);
-  assert.match(css, /#34d399/);
+  assert.match(css, /\.mini-pill\[data-view="resolved"\]\s*\{[\s\S]*?height:\s*38px;[\s\S]*?border-radius:\s*19px/);
+  assert.match(css, /--emerald:\s*#34d399/);
+  assert.match(css, /--emerald-tint:\s*rgba\(52,\s*211,\s*153,\s*0\.14\)/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 
-  // 7. JS morph resize protocol (exact height/2 cornerRadius) & keyboard shortcuts (1/2/3/Esc)
-  assert.match(js, /height:\s*40,\s*cornerRadius:\s*20,\s*transparentShell:\s*false/);
-  assert.match(js, /height:\s*44,\s*cornerRadius:\s*22,\s*transparentShell:\s*false/);
+  // 7. JS morph resize protocol (19 / 21 / 20 / 16 / 19) & keyboard shortcuts (1/2/3/Esc)
+  assert.match(js, /height:\s*38,\s*cornerRadius:\s*19,\s*transparentShell:\s*false/);
   assert.match(js, /height:\s*42,\s*cornerRadius:\s*21,\s*transparentShell:\s*false/);
-  assert.match(js, /width:\s*500,\s*height:\s*58,\s*cornerRadius:\s*29,\s*transparentShell:\s*false/);
-  assert.match(js, /width:\s*440,\s*height:\s*48,\s*cornerRadius:\s*24,\s*transparentShell:\s*false/);
+  assert.match(js, /width:\s*420,\s*height,\s*cornerRadius:\s*20,\s*transparentShell:\s*false/);
+  assert.match(js, /width:\s*420,\s*height:\s*52,\s*cornerRadius:\s*16,\s*transparentShell:\s*false/);
   assert.match(js, /\$\("driftCapsule"\)\.hidden = spotlightOpen/);
   assert.match(js, /retain_rule:\s*target\.retainRule/);
   assert.match(js, /if \(target\.note\) body\.note = target\.note/);
@@ -72,15 +81,14 @@ test("overlay UI implements v4 pure ChatGPT Mini full-pill capsule + state-drive
   assert.match(js, /event\.key === "2"/);
   assert.match(js, /event\.key === "3"/);
 
-  // 8. Native macOS HoopCompanion.m dynamic glassView + 196x56 (r=20) + relaxed minSize(80, 36) + resize bounds
+  // 8. Native macOS HoopCompanion.m dynamic glassView + 196x54 (180x38 + 16px, r=19) + resize bounds
   assert.match(objc, /@property\(strong\)\s*NSGlassEffectView\s*\*glassView;/);
-  assert.match(objc, /NSMakeSize\(196,\s*56\)/);
-  assert.match(objc, /self\.glassView\.cornerRadius\s*=\s*20;/);
+  assert.match(objc, /NSMakeSize\(196,\s*54\)/);
+  assert.match(objc, /self\.glassView\.cornerRadius\s*=\s*19;/);
   assert.match(objc, /self\.window\.minSize\s*=\s*NSMakeSize\(80,\s*36\)/);
   assert.match(objc, /MAX\(80,\s*MIN\(560,/);
   assert.match(objc, /MAX\(36,\s*MIN\(676,/);
   assert.match(objc, /transparentShell/);
-  assert.match(objc, /self\.glassView\.cornerRadius\s*=/);
 
   // 9. Zero wall-of-text / zero forbidden legacy strings + server baseline
   assert.doesNotMatch(html, /<textarea\b/i);

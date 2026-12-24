@@ -1,31 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1e2028"/>
-      <stop offset="100%" stop-color="#111217"/>
-    </linearGradient>
-    <radialGradient id="bloom" cx="68%" cy="38%" r="48%">
-      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="outerArc" x1="24" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="65%" stop-color="#d4d8e2"/>
-      <stop offset="100%" stop-color="#8b92a2"/>
-    </linearGradient>
-    <linearGradient id="innerArc" x1="44" y1="32" x2="96" y2="86" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fde68a"/>
-      <stop offset="50%" stop-color="#f59e0b"/>
-      <stop offset="100%" stop-color="#fb923c"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
-  <rect width="128" height="128" rx="30" fill="url(#bloom)"/>
-  <rect x="1.5" y="1.5" width="125" height="125" rx="28.5" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>
-  <circle cx="64" cy="64" r="39" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
-  <circle cx="64" cy="64" r="36" stroke="url(#outerArc)" stroke-width="5.5" stroke-linecap="round" pathLength="360" stroke-dasharray="256 104" transform="rotate(-68 64 64)"/>
-  <g transform="translate(8 -5)">
-    <circle cx="64" cy="64" r="22" stroke="url(#innerArc)" stroke-width="5.5" stroke-linecap="round" pathLength="360" stroke-dasharray="230 130" transform="rotate(-24 64 64)"/>
-  </g>
-  <circle cx="88" cy="42" r="3.4" fill="#fde68a"/>
+  <rect width="128" height="128" rx="28" fill="#18191d"/>
+  <rect x="1" y="1" width="126" height="126" rx="27" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>
+  <circle cx="64" cy="64" r="34" stroke="#f4f4f6" stroke-opacity="0.86" stroke-width="7" stroke-linecap="round" pathLength="360" stroke-dasharray="258 102" transform="rotate(-62 64 64)"/>
+  <circle cx="64" cy="64" r="19" stroke="#f2a359" stroke-width="6" stroke-linecap="round" pathLength="360" stroke-dasharray="216 144" transform="rotate(-18 64 64)"/>
 </svg>

@@ -147,36 +147,39 @@ function computeMorphSpec() {
     return {
       width: 308,
       height: Math.min(620, Math.max(160, measured)),
-      cornerRadius: 24,
+      cornerRadius: 20,
       transparentShell: false
     };
   }
 
   if (view === "drift") {
     if (spotlightOpen) {
-      return { width: 440, height: 48, cornerRadius: 24, transparentShell: false };
+      return { width: 420, height: 52, cornerRadius: 16, transparentShell: false };
     }
-    return { width: 500, height: 58, cornerRadius: 29, transparentShell: false };
+    const driftEl = $("driftCapsule");
+    const measuredHeight = driftEl ? Math.ceil(driftEl.getBoundingClientRect().height) : 0;
+    const height = Math.max(128, Math.min(144, measuredHeight || 132));
+    return { width: 420, height, cornerRadius: 20, transparentShell: false };
   }
 
   const pillEl = $("miniPill");
   const measuredWidth = pillEl ? Math.ceil(pillEl.getBoundingClientRect().width) : 0;
 
   if (view === "setup") {
-    const width = Math.max(240, Math.min(300, measuredWidth || 260));
-    return { width, height: 44, cornerRadius: 22, transparentShell: false };
-  }
-
-  if (view === "resolved") {
-    const width = Math.max(156, Math.min(260, measuredWidth || 168));
+    const width = Math.max(248, Math.min(280, measuredWidth || 256));
     return { width, height: 42, cornerRadius: 21, transparentShell: false };
   }
 
-  // Resting / listening / aligned / paused mini pill
+  if (view === "resolved") {
+    const width = Math.max(196, Math.min(248, measuredWidth || 204));
+    return { width, height: 38, cornerRadius: 19, transparentShell: false };
+  }
+
+  // Resting / listening / aligned / checking / paused mini pill
   const hasCalmPills = !$("calmActionPills").hidden;
-  const fallbackWidth = hasCalmPills ? 228 : 168;
-  const width = Math.max(140, Math.min(280, measuredWidth || fallbackWidth));
-  return { width, height: 40, cornerRadius: 20, transparentShell: false };
+  const fallbackWidth = hasCalmPills ? 236 : 180;
+  const width = Math.max(168, Math.min(280, measuredWidth || fallbackWidth));
+  return { width, height: 38, cornerRadius: 19, transparentShell: false };
 }
 
 function sizeNative() {
@@ -316,7 +319,9 @@ function render() {
   $("pillStage").dataset.view = view;
   $("miniPill").dataset.state = ringState;
   $("miniPill").dataset.view = view;
-  $("statusDot").dataset.state = ringState;
+  $("hoopMark").dataset.state = ringState;
+  $("hoopMark").hidden = view === "resolved";
+  $("resolvedBadge").hidden = view !== "resolved";
 
   window.webkit?.messageHandlers?.status?.postMessage({ title: status.compact, attention, observing });
 
@@ -335,15 +340,9 @@ function render() {
     }
   }
 
-  // Calm / Resting mini pill content (project short name + optional inline action)
+  // Calm / Resting mini pill content (project short name + low-contrast status phrase)
   const showCalm = view === "calm";
   $("calmView").hidden = !showCalm;
-  if (showCalm) {
-    const projectLabel = currentSystem.project.needsSelection
-      ? "Hoop"
-      : (currentSystem.project.name || "Hoop");
-    text("projectPillName", ringState === "paused" ? `${projectLabel} · 已暂停` : projectLabel);
-  }
 
   const needConnect = !demoMode && observing && !modeled && !attention && !showSetup && !receipt;
   const needRetry = !demoMode && observing && !currentState.muted && modeled && independent && status.ring === "unknown" && currentState.observation.evidence.some((e) => e.role === "assistant") && !attention && !showSetup && !receipt;
@@ -351,9 +350,28 @@ function render() {
   $("connectModel").hidden = !needConnect;
   $("retryCheck").hidden = !needRetry;
   $("resumeTask").hidden = !needResume;
-  $("calmActionPills").hidden = !(needConnect || needRetry || needResume);
+  const hasCalmActions = needConnect || needRetry || needResume;
+  $("calmActionPills").hidden = !hasCalmActions;
 
-  // Form 3 & 4: Dynamic Island Drift Capsule + Detached Spotlight Pill
+  if (showCalm) {
+    const projectLabel = currentSystem.project.needsSelection
+      ? "Hoop"
+      : (currentSystem.project.name || "Hoop");
+    text("projectPillName", projectLabel);
+    const statusLabel = ringState === "listening"
+      ? "检查中"
+      : ringState === "aligned"
+        ? "已对齐"
+        : ringState === "paused"
+          ? "已暂停"
+          : ringState === "unknown"
+            ? (!isConnected ? "已断开" : "未完成")
+            : "盯着中";
+    text("calmStatusText", statusLabel);
+    $("calmStatusText").hidden = hasCalmActions;
+  }
+
+  // Drift card & in-place input bar
   if (attention && pending) {
     text("humanDirection", pending.humanShort || conciseLine(pending.humanDirection));
     text("agentDirection", pending.agentShort || conciseLine(pending.agentDirection));
@@ -373,7 +391,7 @@ function render() {
     $("sayToggleButton").setAttribute("aria-expanded", "false");
   }
 
-  // Form 5: Resolved emerald orb + detached micro-pill
+  // Resolved compact neutral confirmation pill
   $("receipt").hidden = !receipt || attention || showSetup;
   if (receipt && !attention && !showSetup) {
     const isIgnored = receipt.delivery === "not-required";
@@ -391,7 +409,9 @@ function render() {
     $("copyAgain").hidden = !showCopy;
     $("demoReplayResolved").hidden = !demoMode;
     $("demoExitResolved").hidden = !demoMode;
-    $("resolvedActions").hidden = !(showCopy || demoMode);
+    const showResolvedActions = showCopy || demoMode;
+    $("resolvedActions").hidden = !showResolvedActions;
+    $("resolvedDivider").hidden = !showResolvedActions;
   }
 
   document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !isConnected; });
