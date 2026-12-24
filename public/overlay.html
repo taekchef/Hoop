@@ -3,86 +3,292 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
-  <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
-  <title>Hoop</title>
-  <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#040508" />
+  <meta name="description" content="Hoop 日蚀光晕干涉仪 — 对照你的要求和助手的公开回复，在明确分歧出现时以光学日冕提醒。" />
+  <title>Hoop · 日蚀光晕干涉仪</title>
+  <script>
+    const params = new URLSearchParams(location.search);
+    if (params.has("native")) document.documentElement.classList.add("native-glass");
+    if (params.has("preview")) document.documentElement.classList.add("preview-canvas");
+  </script>
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
-      <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
-          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
-          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
+  <main class="companion" id="companion" data-compact="true" data-hud="idle" data-state="dormant" aria-label="Hoop 任务方向">
+    <!-- Primary Optical HUD Shell -->
+    <div class="hud-shell" id="hudShell">
+      <!-- Directional volumetric light spill cast by the eclipse corona onto the right smoked-glass wing -->
+      <div class="corona-spill" aria-hidden="true"></div>
+
+      <!-- Left Anchor: Pure Black Matte Solar Eclipse Orb -->
+      <button class="eclipse-orb" id="statusButton" type="button" aria-expanded="false" aria-controls="mainView" title="Hoop 日蚀光晕干涉仪">
+        <svg class="eclipse-svg" id="directionRing" data-state="dormant" viewBox="0 0 80 80" aria-hidden="true">
+          <defs>
+            <radialGradient id="umbraCore" cx="38%" cy="35%" r="68%">
+              <stop offset="0%" stop-color="#11141E" />
+              <stop offset="48%" stop-color="#06080D" />
+              <stop offset="100%" stop-color="#040508" />
+            </radialGradient>
+
+            <linearGradient id="idleOuterGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#F8FAFC" stop-opacity="0.92" />
+              <stop offset="50%" stop-color="#CBD5E1" stop-opacity="0.58" />
+              <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.72" />
+            </linearGradient>
+
+            <linearGradient id="idleInnerGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.95" />
+              <stop offset="55%" stop-color="#7DD3FC" stop-opacity="0.65" />
+              <stop offset="100%" stop-color="#E2E8F0" stop-opacity="0.25" />
+            </linearGradient>
+
+            <linearGradient id="thinkingSweepGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0" />
+              <stop offset="45%" stop-color="#38BDF8" stop-opacity="0.65" />
+              <stop offset="82%" stop-color="#7DD3FC" stop-opacity="0.98" />
+              <stop offset="100%" stop-color="#F0F9FF" stop-opacity="1" />
+            </linearGradient>
+
+            <linearGradient id="driftCoronaGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+              <stop offset="0%" stop-color="#FF8C24" stop-opacity="0.06" />
+              <stop offset="42%" stop-color="#FF8C24" stop-opacity="0.48" />
+              <stop offset="78%" stop-color="#FFD27D" stop-opacity="0.95" />
+              <stop offset="100%" stop-color="#FFFDF5" stop-opacity="1" />
+            </linearGradient>
+
+            <radialGradient id="diamondCoreGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+              <stop offset="22%" stop-color="#FFF8E1" stop-opacity="0.98" />
+              <stop offset="48%" stop-color="#FFD27D" stop-opacity="0.82" />
+              <stop offset="76%" stop-color="#FF8C24" stop-opacity="0.34" />
+              <stop offset="100%" stop-color="#FF8C24" stop-opacity="0" />
+            </radialGradient>
+
+            <linearGradient id="diamondRayH" x1="0%" y1="50%" x2="100%" y2="50%">
+              <stop offset="0%" stop-color="#FF8C24" stop-opacity="0" />
+              <stop offset="32%" stop-color="#FFD27D" stop-opacity="0.72" />
+              <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1" />
+              <stop offset="68%" stop-color="#FFD27D" stop-opacity="0.72" />
+              <stop offset="100%" stop-color="#FF8C24" stop-opacity="0" />
+            </linearGradient>
+
+            <linearGradient id="diamondRayV" x1="50%" y1="0%" x2="50%" y2="100%">
+              <stop offset="0%" stop-color="#FF8C24" stop-opacity="0" />
+              <stop offset="30%" stop-color="#FFD27D" stop-opacity="0.7" />
+              <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1" />
+              <stop offset="70%" stop-color="#FFD27D" stop-opacity="0.7" />
+              <stop offset="100%" stop-color="#FF8C24" stop-opacity="0" />
+            </linearGradient>
+
+            <linearGradient id="resolvedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#A7F3D0" stop-opacity="1" />
+              <stop offset="50%" stop-color="#34D399" stop-opacity="0.96" />
+              <stop offset="100%" stop-color="#10B981" stop-opacity="0.85" />
+            </linearGradient>
+
+            <filter id="coronaSoftGlow" x="-45%" y="-45%" width="190%" height="190%">
+              <feGaussianBlur stdDeviation="2.1" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+
+            <filter id="diamondBloom" x="-80%" y="-80%" width="260%" height="260%">
+              <feGaussianBlur stdDeviation="3.4" result="wide" />
+              <feGaussianBlur stdDeviation="1.1" result="tight" />
+              <feMerge>
+                <feMergeNode in="wide" />
+                <feMergeNode in="tight" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Ambient optical back-halo -->
+          <circle class="corona-halo" cx="40" cy="40" r="27" />
+
+          <!-- Outer pearlescent intent ring -->
+          <circle class="corona-outer" cx="40" cy="40" r="26.5" />
+
+          <!-- Inner plasma corona ring (idle / resolved totality) -->
+          <circle class="corona-inner" cx="40" cy="40" r="24.2" />
+
+          <!-- Thinking state: sweeping ice-cyan corona flare -->
+          <g class="corona-sweep-group">
+            <circle class="corona-sweep-arc" cx="40" cy="40" r="24.8" pathLength="100" />
+            <circle class="corona-sweep-head" cx="64.8" cy="40" r="2.2" />
+          </g>
+
+          <!-- Drift / Drift-input state: displaced molten-gold fission crescent -->
+          <g class="corona-fission-group">
+            <circle class="corona-fission-ring" cx="42.4" cy="40" r="24.8" />
+            <path class="corona-fission-arc" d="M 48 16.4 A 24.8 24.8 0 0 1 48 63.6" />
+          </g>
+
+          <!-- Resolved state: emerald totality flash ring -->
+          <g class="corona-resolved-group">
+            <circle class="corona-resolved-ring" cx="40" cy="40" r="25.2" />
+            <circle class="corona-resolved-rim" cx="40" cy="40" r="23.8" />
+          </g>
+
+          <!-- Solid matte black celestial umbra disc (#040508) -->
+          <circle class="eclipse-umbra" cx="40" cy="40" r="23.1" fill="url(#umbraCore)" />
+          <circle class="eclipse-umbra-rim" cx="40" cy="40" r="22.8" />
+
+          <!-- Foreground Diamond-Ring Flare on right limb (Drift & Drift-Input) -->
+          <g class="diamond-flare" transform="translate(63.4 40)">
+            <circle class="diamond-halo" cx="0" cy="0" r="14.5" fill="url(#diamondCoreGrad)" />
+            <ellipse class="diamond-ray-h" cx="0" cy="0" rx="14" ry="1.15" fill="url(#diamondRayH)" />
+            <ellipse class="diamond-ray-v" cx="0" cy="0" rx="1.05" ry="11.5" fill="url(#diamondRayV)" />
+            <circle class="diamond-core" cx="0" cy="0" r="2.35" fill="#FFFDF5" />
+          </g>
         </svg>
-        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
       </button>
-      <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
-        <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-      </button>
-    </header>
+
+      <!-- Compact Wing: Thinking (146×48) & Resolved (162×48) -->
+      <div class="hud-compact-wing" id="hudCompactWing">
+        <span class="hud-compact-label" id="hudCompactLabel">感知中</span>
+      </div>
+
+      <!-- Drift Wing: Two-tier Sculptural Layout (408×92) -->
+      <div class="hud-drift-wing" id="hudDriftWing">
+        <div class="drift-top-row">
+          <span class="drift-eyebrow" id="driftEyebrow">偏航提醒</span>
+          <p class="drift-summary" id="driftSummary"></p>
+          <button class="drift-more-btn" id="driftExpandBtn" type="button" title="展开两边的原话与详情" aria-label="展开详情">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg>
+          </button>
+        </div>
+        <div class="drift-actions-row">
+          <button class="hud-btn hud-btn-primary" id="driftStayBtn" type="button" data-decision="stay">
+            <span>拉回</span><kbd>1</kbd>
+          </button>
+          <button class="hud-btn hud-btn-glass" id="driftCompareBtn" type="button" data-decision="compare">
+            <span>对比</span><kbd>2</kbd>
+          </button>
+          <button class="hud-btn hud-btn-glass" id="driftSayBtn" type="button" data-action="say">
+            <span>说一句</span><kbd>3</kbd>
+          </button>
+        </div>
+      </div>
+
+      <!-- Drift-Input Wing: Ultra-thin Command Blade (408×50) -->
+      <form class="hud-input-wing" id="directiveForm" autocomplete="off">
+        <input
+          class="directive-input"
+          id="directiveInput"
+          type="text"
+          placeholder="告诉它怎么继续..."
+          aria-label="直接告诉助手怎么继续"
+          maxlength="600"
+        />
+        <button class="directive-submit" id="directiveSubmit" type="submit" aria-label="发送指令" title="按 Enter 发送">
+          <kbd>↵</kbd>
+        </button>
+      </form>
+
+      <!-- Expanded / Setup / Panel Header Wing -->
+      <div class="hud-expanded-header" id="hudExpandedHeader">
+        <div class="expanded-meta">
+          <strong id="statusTitle">Hoop</strong>
+          <small id="contextLabel">日蚀光晕干涉仪</small>
+        </div>
+        <div class="expanded-controls">
+          <button class="icon-button" id="settingsButton" type="button" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
+            <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <button class="icon-button" id="closeExpandedBtn" type="button" aria-label="收起为日蚀球体" title="收起 (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Expanded Smoked-Glass Wing: Setup & Task Detail / Evidence -->
     <div id="mainView" class="main-view" hidden>
       <section id="setupView" hidden>
         <h1>连接 Codex</h1>
         <p class="intro">选择项目，连接一个用于检查的模型。</p>
-        <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
-        <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
+        <div class="setup-row"><span>工作项目</span><button id="chooseProject" type="button"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
+        <div class="setup-row"><span>检查模型</span><button id="setupModel" type="button"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
         <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
-        <button class="primary wide" id="startObserver">连接模型并开始</button>
+        <button class="primary wide" id="startObserver" type="button">连接模型并开始</button>
       </section>
+
       <section id="taskView" hidden>
-        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
+        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton" type="button">观察任务</button></div>
         <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
         <p class="status-detail" id="statusDetail" role="status"></p>
-        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
-        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
-        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
+        <button class="text-button" id="connectModel" type="button" hidden>连接检查模型</button>
+        <button class="text-button" id="retryCheck" type="button" hidden>重新检查这条回复</button>
+        <button class="text-button" id="resumeTask" type="button" hidden>继续观察此任务</button>
+
         <div id="directionCard" class="direction-card" hidden>
           <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
+          <details class="evidence-disclosure" id="decisionEvidence" open>
+            <summary>两边的原话</summary>
             <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
             <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
           </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+          <div class="actions">
+            <button class="primary" type="button" data-decision="stay">拉回 <kbd>1</kbd></button>
+            <button class="secondary" type="button" data-decision="compare">对比 <kbd>2</kbd></button>
+            <button class="secondary" type="button" data-action="say">说一句 <kbd>3</kbd></button>
+          </div>
+          <button class="text-button ignore" type="button" data-decision="ignore">这次忽略</button>
         </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
-        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
+
+        <section id="receipt" class="receipt" hidden aria-live="polite">
+          <strong id="receiptTitle"></strong>
+          <p id="receiptDetail"></p>
+          <details id="receiptGuidance" hidden>
+            <summary>查看纠正内容</summary>
+            <p id="confirmedGuidance"></p>
+          </details>
+          <button class="text-button" id="copyAgain" type="button" hidden>复制纠正内容</button>
+        </section>
+
+        <div class="task-footer">
+          <button class="text-button" id="quickPause" type="button">暂停观察</button>
+          <span id="lastSeen"></span>
+          <button class="text-button" id="collapseButton" type="button">收起</button>
+        </div>
       </section>
     </div>
+
+    <!-- Settings Smoked-Glass Panel -->
     <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
-      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
-      <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
+      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" type="button" data-close>完成</button></header>
+      <button class="settings-entry" id="projectEntry" type="button"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
       <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
-      <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
-      <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
+      <button class="settings-entry" id="tasksEntry" type="button"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
+      <button class="settings-entry" id="analyzerEntry" type="button"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
       <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
         <p class="field-note" id="usageDetails"></p>
         <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
         <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
       </details>
       <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
-      <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
+      <button class="text-button quit-button" id="quitNative" type="button" hidden>退出 Hoop</button>
     </section>
+
+    <!-- Project Picker Panel -->
     <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
-      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
+      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" type="button" data-close>取消</button></header>
       <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
       <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
       <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
       <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
     </section>
+
+    <!-- Analyzer Config Panel -->
     <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
-      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
+      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" type="button" data-close>返回</button></header>
       <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
       <form id="analyzerForm">
         <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
@@ -95,13 +301,16 @@
         <p class="setup-footnote">连接测试使用固定示例。</p>
       </form>
     </section>
+
+    <!-- Sessions Management Panel -->
     <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
-      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
+      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" type="button" data-close>返回</button></header>
       <p class="panel-intro" id="sessionsScope"></p>
-      <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
+      <button class="settings-entry" id="followTasks" type="button"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
       <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
       <div id="sessionList"></div>
     </section>
+
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
   <script type="module" src="./overlay.js"></script>

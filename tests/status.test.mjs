@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultState } from "../src/core/state.mjs";
-import { companionStatus } from "../public/status.js";
+import { companionStatus, eclipseHudSpec } from "../public/status.js";
 
 test("the ring distinguishes evidence, in-flight checks, undelivered choices and stale receipts", () => {
   const state = defaultState("/tmp/hoop-ring");
@@ -59,4 +59,31 @@ test("the ring distinguishes evidence, in-flight checks, undelivered choices and
   assert.equal(view().receipt, null, "a previous receipt must not hide a newer result");
   state.status = "unknown";
   assert.equal(view().ring, "unknown");
+});
+
+test("eclipseHudSpec maps all five Stream A3 optical states to exact dimensions and corner radii", () => {
+  assert.deepEqual(eclipseHudSpec({ ring: "aligned" }), {
+    mode: "idle", width: 56, height: 56, radius: 28, label: "", orbSize: 56, compact: true
+  });
+  assert.deepEqual(eclipseHudSpec({ ring: "dormant" }), {
+    mode: "idle", width: 56, height: 56, radius: 28, label: "", orbSize: 56, compact: true
+  });
+  assert.deepEqual(eclipseHudSpec({ ring: "listening" }), {
+    mode: "thinking", width: 146, height: 48, radius: 24, label: "感知中", orbSize: 48, compact: true
+  });
+  assert.deepEqual(eclipseHudSpec({ ring: "drift" }), {
+    mode: "drift", width: 408, height: 92, radius: 24, label: "偏航提醒", orbSize: 56, compact: true
+  });
+  assert.deepEqual(eclipseHudSpec({ ring: "fork" }), {
+    mode: "drift", width: 408, height: 92, radius: 24, label: "偏航提醒", orbSize: 56, compact: true
+  });
+  assert.deepEqual(eclipseHudSpec({ ring: "drift" }, { inputOpen: true }), {
+    mode: "drift-input", width: 408, height: 50, radius: 25, label: "", orbSize: 50, compact: true
+  });
+  assert.deepEqual(eclipseHudSpec({ ring: "resolved" }), {
+    mode: "resolved", width: 162, height: 48, radius: 24, label: "已归位", orbSize: 48, compact: true
+  });
+  assert.equal(eclipseHudSpec({ ring: "dormant" }, { expanded: true, setup: true }).mode, "setup");
+  assert.equal(eclipseHudSpec({ ring: "aligned" }, { expanded: true }).mode, "expanded");
+  assert.equal(eclipseHudSpec({ ring: "aligned" }, { activePanel: "settingsPanel" }).mode, "panel");
 });

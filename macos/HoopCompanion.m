@@ -23,6 +23,7 @@
 
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property(strong) NSPanel *window;
+@property(strong) NSGlassEffectView *glassView;
 @property(strong) WKWebView *webView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
@@ -115,7 +116,7 @@
 }
 
 - (void)makeWindow {
-  NSSize size = NSMakeSize(280, 76);
+  NSSize size = NSMakeSize(72, 72);
   self.window = [[HoopPanel alloc]
     initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
@@ -129,7 +130,7 @@
   self.window.floatingPanel = YES;
   self.window.level = NSFloatingWindowLevel;
   self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  self.window.minSize = NSMakeSize(280, 76);
+  self.window.minSize = NSMakeSize(64, 64);
   self.window.delegate = self;
 
   NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
@@ -157,10 +158,11 @@
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
   glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
+  glassView.cornerRadius = 28;
   glassView.style = NSGlassEffectViewStyleRegular;
   self.webView.frame = glassView.bounds;
   glassView.contentView = self.webView;
+  self.glassView = glassView;
   [rootView addSubview:glassView];
   HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
     NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
@@ -262,11 +264,15 @@
   }
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
-    CGFloat height = [message.body[@"height"] doubleValue] + 16;
-    CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
+    CGFloat contentWidth = MAX(56, MIN(408, [message.body[@"width"] doubleValue]));
+    CGFloat contentHeight = MAX(48, MIN(660, [message.body[@"height"] doubleValue]));
+    CGFloat width = contentWidth + 16;
+    CGFloat height = contentHeight + 16;
     NSRect frame = self.window.frame;
-    height = MAX(76, MIN(676, height));
     height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
+    CGFloat requestedRadius = message.body[@"radius"] ? [message.body[@"radius"] doubleValue] : 24;
+    CGFloat maxRadius = MIN(contentWidth, contentHeight) / 2.0;
+    self.glassView.cornerRadius = MAX(12, MIN(requestedRadius, maxRadius));
     frame.origin.y += frame.size.height - height;
     frame.origin.x += frame.size.width - width;
     frame.size.width = width;

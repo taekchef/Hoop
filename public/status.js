@@ -30,3 +30,25 @@ export function companionStatus(state, system, config, connected, now = Date.now
   if (state.status === "aligned" && state.alignment.score != null) return view("aligned", "暂未发现冲突", "暂未发现明确冲突", independent ? "只根据已收到的公开回复判断。" : "根据助手提交的方案检查。");
   return view("dormant", "等待下一次检查", "等待下一次检查", "尚未作出新的方向判断。");
 }
+
+export const ECLIPSE_HUD_SPECS = Object.freeze({
+  idle: Object.freeze({ mode: "idle", width: 56, height: 56, radius: 28, label: "", orbSize: 56 }),
+  thinking: Object.freeze({ mode: "thinking", width: 146, height: 48, radius: 24, label: "感知中", orbSize: 48 }),
+  drift: Object.freeze({ mode: "drift", width: 408, height: 92, radius: 24, label: "偏航提醒", orbSize: 56 }),
+  "drift-input": Object.freeze({ mode: "drift-input", width: 408, height: 50, radius: 25, label: "", orbSize: 50 }),
+  resolved: Object.freeze({ mode: "resolved", width: 162, height: 48, radius: 24, label: "已归位", orbSize: 48 })
+});
+
+// Maps companion presentation state + interaction flags to Stream A3 optical HUD geometry.
+export function eclipseHudSpec(status, options = {}) {
+  const ring = typeof status === "string" ? status : status?.ring || "dormant";
+  const { expanded = false, activePanel = "", inputOpen = false, setup = false } = options;
+  if (activePanel) return { mode: "panel", width: 408, height: null, radius: 24, label: "", orbSize: 48, compact: false };
+  if (expanded) return { mode: setup ? "setup" : "expanded", width: 408, height: null, radius: 24, label: "", orbSize: 48, compact: false };
+  if (inputOpen && (ring === "drift" || ring === "fork")) return { ...ECLIPSE_HUD_SPECS["drift-input"], compact: true };
+  if (ring === "drift" || ring === "fork") return { ...ECLIPSE_HUD_SPECS.drift, compact: true };
+  if (ring === "listening") return { ...ECLIPSE_HUD_SPECS.thinking, compact: true };
+  if (ring === "resolved" || ring === "awaiting") return { ...ECLIPSE_HUD_SPECS.resolved, compact: true };
+  return { ...ECLIPSE_HUD_SPECS.idle, compact: true };
+}
+
