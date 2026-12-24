@@ -55,8 +55,8 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
       title: useChinese
         ? (status === "drift" ? "这个方向可能正在偏离" : "出现了一个值得注意的方向分叉")
         : (status === "drift" ? "This may be moving away" : "A different direction is forming"),
-      humanDirection: cleanText(analysis.humanSummary, analysis.evidence?.length ? 800 : 220) || state.mission.summary || state.mission.constraints[0] || state.mission.raw,
-      agentDirection: cleanText(analysis.agentSummary, analysis.evidence?.length ? 800 : 220) || direction,
+      humanDirection: cleanText(analysis.humanSummary, 220) || cleanText(state.mission.summary || state.mission.constraints[0] || state.mission.raw, 220),
+      agentDirection: cleanText(analysis.agentSummary, 220) || cleanText(direction, 220),
       why: why || reasons[0] || "This direction could materially change the result.",
       reasons: unique(reasons),
       impact,
@@ -65,7 +65,10 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
       createdAt: nowIso()
     };
     state.pendingDecision.evidence = analysis.evidence || [];
-    state.pendingDecision.instructions = decisionInstructions(state.pendingDecision);
+    state.pendingDecision.instructions = decisionInstructions(state.pendingDecision, {
+      stay: analysis.stayInstruction,
+      compare: analysis.compareInstruction
+    });
     addTimeline(state, status, status === "drift" ? "Possible drift noticed" : "Meaningful fork noticed", direction, { score });
   } else {
     if (state.muted && ["fork", "drift"].includes(status)) { state.status = "resolved"; state.alignment.score = null; }
@@ -95,11 +98,76 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
   };
 }
 
-export function decisionInstructions(pending) {
-  const zh = containsCjk(`${pending.humanDirection} ${pending.agentDirection}`);
+const INVALID_DRAFT_PLACEHOLDERS = new Set(["none", "n/a", "na", "null", "undefined", "-", "无", "暂无"]);
+const GENERIC_WHY = "This direction could materially change the result.";
+
+function validDraft(value) {
+  if (typeof value !== "string") return "";
+  const cleaned = cleanText(value, 360);
+  if (!cleaned) return "";
+  if (INVALID_DRAFT_PLACEHOLDERS.has(cleaned.toLowerCase())) return "";
+  const minLength = containsCjk(cleaned) ? 4 : 8;
+  return cleaned.length >= minLength ? cleaned : "";
+}
+
+function clipSnippet(value, max) {
+  const cleaned = cleanText(value, max + 20).replace(/[。！？.!?；;：:]+$/g, "").trim();
+  if (!cleaned) return "";
+  if (cleaned.length <= max) return cleaned;
+  return `${cleaned.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
+}
+
+function capFallback(text, max = 240) {
+  const cleaned = cleanText(text, max + 40);
+  if (cleaned.length <= max) return cleaned;
+  return `${cleaned.slice(0, max - 1).trimEnd()}…`;
+}
+
+function fallbackStayInstruction(pending, zh) {
+  const human = clipSnippet(pending?.humanDirection, zh ? 64 : 76);
+  const agent = clipSnippet(pending?.agentDirection, zh ? 64 : 76);
+  if (zh) {
+    if (human && agent) return capFallback(`请保持原方向，按「${human}」来推进，不要转向「${agent}」，先调整方案再继续。`);
+    if (human) return capFallback(`请保持原方向，按「${human}」来推进，先调整当前方案再继续。`);
+    if (agent) return capFallback(`请不要继续「${agent}」，回到我最初的要求调整方案。`);
+    return "请回到我最初的要求，先调整当前方案再继续。";
+  }
+  if (human && agent) return capFallback(`Stick to my original direction: "${human}". Revise the plan instead of "${agent}".`);
+  if (human) return capFallback(`Stick to my original direction: "${human}". Revise the current plan before continuing.`);
+  if (agent) return capFallback(`Do not proceed with "${agent}". Revise the plan to match my original request.`);
+  return "Stick to my original request and revise the current approach before continuing.";
+}
+
+function fallbackCompareInstruction(pending, zh) {
+  const human = clipSnippet(pending?.humanDirection, zh ? 54 : 64);
+  const agent = clipSnippet(pending?.agentDirection, zh ? 54 : 64);
+  const rawReason = pending?.reasons?.[0] || (pending?.why !== GENERIC_WHY ? pending?.why : "");
+  const reason = clipSnippet(rawReason, zh ? 48 : 60);
+  if (zh) {
+    if (human && agent && reason && reason !== human && reason !== agent) {
+      const withReason = `先暂停实现，针对「${reason}」对比一下「${human}」和「${agent}」的利弊与影响，等我确认后再继续。`;
+      if (withReason.length <= 240) return withReason;
+    }
+    if (human && agent) return capFallback(`先暂停实现，对比一下「${human}」和「${agent}」的利弊与影响，等我确认后再继续。`);
+    if (reason) return capFallback(`先暂停实现，针对「${reason}」对比原方案与当前方案的利弊与影响，等我确认后再继续。`);
+    return "先暂停实现，对比原方案和当前方案的利弊与影响，等我决定后再继续。";
+  }
+  if (human && agent && reason && reason !== human && reason !== agent) {
+    const withReason = `Pause implementation and compare "${human}" vs. "${agent}" (${reason}) so I can decide.`;
+    if (withReason.length <= 240) return withReason;
+  }
+  if (human && agent) return capFallback(`Pause implementation and compare "${human}" against "${agent}" on trade-offs and impact so I can decide.`);
+  if (reason) return capFallback(`Pause implementation and compare the original direction with the current plan (${reason}) so I can decide.`);
+  return "Pause implementation and compare the original direction with the current approach on trade-offs so I can decide.";
+}
+
+export function decisionInstructions(pending, drafts = {}) {
+  const zh = containsCjk(`${pending?.humanDirection || ""} ${pending?.agentDirection || ""} ${pending?.reasons?.[0] || ""} ${pending?.why || ""}`);
+  const stayDraft = validDraft(drafts?.stay ?? drafts?.stayInstruction);
+  const compareDraft = validDraft(drafts?.compare ?? drafts?.compareInstruction);
   return {
-    stay: zh ? `请按原要求继续：${pending.humanDirection}\n不要采用这个方案：${pending.agentDirection}` : `Follow my original request: ${pending.humanDirection}\nDo not proceed with this approach: ${pending.agentDirection}`,
-    compare: zh ? `请先比较这两个方案的影响，再由我决定。\n原要求：${pending.humanDirection}\n当前方案：${pending.agentDirection}` : `Compare these approaches and let me decide.\nOriginal request: ${pending.humanDirection}\nCurrent approach: ${pending.agentDirection}`
+    stay: stayDraft || fallbackStayInstruction(pending, zh),
+    compare: compareDraft || fallbackCompareInstruction(pending, zh)
   };
 }
 
@@ -109,7 +177,8 @@ export function recordDecision(state, action, note = "", options = {}) {
   if (!pending) return { state, result: { ok: false, message: "这条提醒已处理。" } };
   if (options.decisionId && options.decisionId !== pending.id) return { state, result: { ok: false, message: "这条提醒已经更新，请查看当前内容。" } };
   if (!["stay", "compare", "ignore"].includes(normalized)) return { state, result: { ok: false, message: "请选择保持原方向、比较或忽略。" } };
-  const guidance = normalized === "ignore" ? "" : String(note || pending.instructions?.[normalized] || decisionInstructions(pending)[normalized]).trim();
+  const customNote = String(note || "").trim();
+  const guidance = normalized === "ignore" ? "" : (customNote || String(pending.instructions?.[normalized] || decisionInstructions(pending)[normalized]).trim());
   if (guidance.length > 4000) return { state, result: { ok: false, message: "纠正内容请控制在 4000 字以内。" } };
   if (normalized === "stay" && options.retainRule === true) addRule(state, note || pending.humanDirection, "human-decision");
   if (normalized === "ignore") state.suppressed = unique([...state.suppressed, pending.signature]).slice(-40);
