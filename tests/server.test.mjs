@@ -17,6 +17,9 @@ test("companion keeps the selected task and rejects stale or cross-site decision
   const post = (route, body) => fetch(base + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const html = await fetch(base).then((r) => r.text());
   assert.match(html, /连接 Codex/);
+  assert.match(html, /体验一次方向提醒/);
+  assert.match(html, /id="inlineApiKey"/);
+  assert.match(html, /示例提醒/);
   assert.doesNotMatch(html, /dailyLimit|每天最多/);
   assert.doesNotMatch(html, /sendPanel|data-host="claude"/);
   assert.doesNotMatch(html, /direction-icon|distanceValue|演示一次分叉/);
