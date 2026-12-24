@@ -58,6 +58,7 @@ function help() {
 Hoop ${VERSION} — a lightweight direction layer for coding agents
 
 Usage:
+  hoop demo [--port 4317]           Start isolated offline fixture demo mode
   hoop overlay                      Start the lightweight Mini Hoop companion
   hoop serve [--port 4317]          Start the local server without opening a window
   hoop intent "<your direction>"     Capture a task direction
@@ -84,14 +85,22 @@ Then integrate into a project:
 async function runWeb(mode) {
   const port = Number(parseFlag(rest, "--port", process.env.HOOP_PORT || 4317));
   const host = String(parseFlag(rest, "--host", "127.0.0.1"));
-  const started = await startServer({ port, host, projectDir: projectDir(), surface: mode, needsSelection: hasFlag(rest, "--setup") });
+  const isDemo = mode === "demo";
+  const started = await startServer({
+    port,
+    host,
+    projectDir: projectDir(),
+    surface: mode,
+    needsSelection: hasFlag(rest, "--setup"),
+    demo: isDemo
+  });
   const url = started.url;
-  const label = mode === "overlay" ? "Mini Hoop" : "companion";
+  const label = isDemo ? "Hoop offline demo" : mode === "overlay" ? "Mini Hoop" : "companion";
   print(`\n  ◌ ${label} is running\n`);
   print(`  ${url}`);
-  print(`  project: ${started.projectDir}`);
+  print(isDemo ? "  mode: offline fixture demo (isolated temp state; no project .hoop/ writes)" : `  project: ${started.projectDir}`);
   print("  Press Ctrl+C to stop.\n");
-  if (mode === "overlay") openBrowser(url, { appMode: true });
+  if (mode === "overlay" || isDemo) openBrowser(url, { appMode: true });
   const shutdown = () => {
     started.server.close(() => process.exit(0));
     started.server.closeAllConnections();
@@ -105,7 +114,7 @@ try {
     help();
   } else if (["version", "--version", "-v"].includes(command)) {
     print(VERSION);
-  } else if (["overlay", "serve"].includes(command)) {
+  } else if (["overlay", "serve", "demo"].includes(command)) {
     await runWeb(command);
   } else if (command === "intent") {
     const prompt = rest.filter((part) => !part.startsWith("--") && part !== parseFlag(rest, "--project")).join(" ");

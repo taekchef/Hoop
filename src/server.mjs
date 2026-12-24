@@ -19,6 +19,7 @@ import { clearCompanion, writeCompanion } from "./core/companion.mjs";
 import { listStates, loadState, resolveProjectDir } from "./core/storage.mjs";
 import { doctor, install, uninstall } from "./integrations/install.mjs";
 import { createCodexObserver, discoverCodexProjects } from "./integrations/codex-observer.mjs";
+import { createDemoController } from "./core/demo.mjs";
 import { usageReport } from "./core/usage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -84,16 +85,21 @@ function serveStatic(response, pathname) {
 export function createHoopServer(options = {}) {
   let projectDir = resolveProjectDir(options.projectDir);
   let needsSelection = Boolean(options.needsSelection);
-  let observer = createCodexObserver(projectDir, { ...options.observer, startPaused: needsSelection });
+  const demo = createDemoController(options.demoOptions);
+  const initialDemo = Boolean(options.demo);
+  let observer = createCodexObserver(projectDir, { ...options.observer, startPaused: needsSelection || initialDemo });
   const clients = new Set();
   let selectedSessionId = options.sessionId || "";
   let pinnedSession = Boolean(options.sessionId);
   let lastBroadcast = "";
   let emptyState = loadState(projectDir);
+  if (initialDemo) demo.start();
 
+  const activeProjectDir = () => (demo.isActive() ? demo.getDemoDir() : projectDir);
   const activity = (s) => s.observation.activity === "running" && Date.now() - Date.parse(s.observation.lastEventAt) > 10 * 60_000 ? "unknown" : s.observation.activity;
   const taskStates = () => listStates(projectDir).filter((s) => s.mission.raw && s.session.id !== "preview");
   const visibleState = () => {
+    if (demo.isActive()) return demo.getState();
     if (selectedSessionId) return loadState(projectDir, selectedSessionId);
     const states = taskStates();
     return states.find((s) => !s.muted && s.pendingDecision)
@@ -135,7 +141,7 @@ export function createHoopServer(options = {}) {
       const origin = request.headers.origin;
       if (origin && origin !== `http://${request.headers.host}`) return sendJson(response, 403, { error: "不接受其他网页发起的操作。" });
       if (request.headers["sec-fetch-site"] === "cross-site") return sendJson(response, 403, { error: "不接受跨站请求。" });
-      if (request.method === "POST" && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
+      if (request.method === "POST" && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== activeProjectDir()) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
       if (request.method === "POST" && request.headers["content-type"] && !request.headers["content-type"].startsWith("application/json")) return sendJson(response, 415, { error: "请使用 JSON 提交。" });
       if (request.method === "GET" && url.pathname === "/api/state") {
         return sendJson(response, 200, visibleState());
@@ -169,14 +175,40 @@ export function createHoopServer(options = {}) {
 
       if (request.method === "GET" && url.pathname === "/api/system") {
         const state = visibleState();
+        const demoStatus = demo.status();
+        const isDemo = demoStatus.active;
         return sendJson(response, 200, {
-          project: { name: path.basename(projectDir), path: projectDir, needsSelection },
+          project: { name: path.basename(projectDir), path: activeProjectDir(), needsSelection: isDemo ? false : needsSelection },
           session: state.session,
-          selection: { automatic: !pinnedSession, pending: taskStates().filter((s) => !s.muted && s.pendingDecision).length },
+          selection: isDemo
+            ? { automatic: true, pending: state.pendingDecision ? 1 : 0 }
+            : { automatic: !pinnedSession, pending: taskStates().filter((s) => !s.muted && s.pendingDecision).length },
           integrations: doctor(projectDir),
-          usage: usageReport(projectDir),
-          observer: observer.status()
+          usage: usageReport(activeProjectDir()),
+          observer: observer.status(),
+          demo: demoStatus
         });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/demo/start") {
+        const body = await bodyJson(request);
+        const started = demo.start(body);
+        broadcast(started.state);
+        return sendJson(response, 200, started);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/demo/step") {
+        const body = await bodyJson(request);
+        const stepped = demo.step(body);
+        broadcast(stepped.state);
+        return sendJson(response, 200, stepped);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/demo/exit") {
+        const exited = demo.exit();
+        const restored = visibleState();
+        broadcast(restored);
+        return sendJson(response, 200, { ...exited, state: restored });
       }
 
       if (request.method === "GET" && url.pathname === "/api/projects") {
@@ -194,6 +226,7 @@ export function createHoopServer(options = {}) {
         const next = fs.realpathSync(body.path);
         if (!fs.statSync(next).isDirectory()) throw new Error("请选择文件夹。");
         if (next === projectDir && !needsSelection) return sendJson(response, 200, { project: { name: path.basename(projectDir), path: projectDir } });
+        if (demo.isActive()) demo.exit();
         observer.close();
         clearCompanion(projectDir);
         projectDir = next;
@@ -254,6 +287,11 @@ export function createHoopServer(options = {}) {
 
       if (request.method === "POST" && url.pathname === "/api/decision") {
         const body = await bodyJson(request);
+        if (demo.isActive()) {
+          const payload = demo.decide(body.action, body.note, { decisionId: body.decision_id, retainRule: body.retain_rule });
+          if (payload.result.ok) broadcast(payload.state);
+          return sendJson(response, payload.result.ok ? 200 : 409, payload.result.ok ? payload : { error: payload.result.message });
+        }
         const sessionId = body.session_id || visibleState().session.id;
         const payload = decide(projectDir, body.action, body.note, sessionId, { decisionId: body.decision_id, retainRule: body.retain_rule });
         return sendJson(response, payload.result.ok ? 200 : 409, payload.result.ok ? payload : { error: payload.result.message });
@@ -283,6 +321,7 @@ export function createHoopServer(options = {}) {
   });
 
   server.on("close", () => {
+    demo.exit();
     observer.close();
     events.off("state", onState);
     clearInterval(statePoll);
@@ -290,11 +329,11 @@ export function createHoopServer(options = {}) {
     clients.clear();
   });
 
-  return { server, projectDir, getProjectDir: () => projectDir };
+  return { server, projectDir, getProjectDir: () => projectDir, demo };
 }
 
 export async function startServer(options = {}) {
-  const { server, projectDir, getProjectDir } = createHoopServer(options);
+  const { server, projectDir, getProjectDir, demo } = createHoopServer(options);
   const port = Number(options.port ?? process.env.HOOP_PORT ?? 4317);
   const host = options.host || "127.0.0.1";
   await new Promise((resolve, reject) => {
@@ -304,12 +343,16 @@ export async function startServer(options = {}) {
   const address = server.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
   const url = `http://${host}:${actualPort}`;
-  writeCompanion(projectDir, { url, surface: options.surface || "overlay" });
-  const heartbeat = setInterval(() => writeCompanion(getProjectDir(), { url, surface: options.surface || "overlay" }), 5_000);
-  heartbeat.unref?.();
-  server.once("close", () => {
-    clearInterval(heartbeat);
-    clearCompanion(getProjectDir());
-  });
+  if (!options.demo) {
+    writeCompanion(projectDir, { url, surface: options.surface || "overlay" });
+    const heartbeat = setInterval(() => {
+      if (!demo.isActive()) writeCompanion(getProjectDir(), { url, surface: options.surface || "overlay" });
+    }, 5_000);
+    heartbeat.unref?.();
+    server.once("close", () => {
+      clearInterval(heartbeat);
+      clearCompanion(getProjectDir());
+    });
+  }
   return { server, projectDir, host, port: actualPort, url };
 }

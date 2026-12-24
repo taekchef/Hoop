@@ -64,6 +64,7 @@ function relativeTime(value) {
 function render() {
   if (!state || !system) return;
   const observing = system.observer.enabled;
+  const inDemo = Boolean(system.demo?.active);
   const hasTask = Boolean(state.mission.raw);
   const independent = state.observation.source === "codex-local";
   const pending = state.pendingDecision;
@@ -73,23 +74,34 @@ function render() {
   const taskName = state.session.title || state.mission.summary;
   $("directionRing").dataset.state = status.ring;
   $("companion").dataset.state = status.ring;
+  $("companion").dataset.demo = String(inDemo);
   $("statusButton").title = `${taskName || system.project.name} · ${status.title}`;
   window.webkit?.messageHandlers?.status?.postMessage({ title: status.compact, attention, observing });
-  text("contextLabel", hasTask ? status.compact : system.project.needsSelection ? "连接 Codex" : system.project.name + " · Codex");
-  $("setupView").hidden = observing || hasTask;
-  $("taskView").hidden = !observing && !hasTask;
+  text("contextLabel", inDemo ? "离线演示 · " + status.compact : hasTask ? status.compact : system.project.needsSelection ? "连接 Codex" : system.project.name + " · Codex");
+  $("setupView").hidden = inDemo || observing || hasTask;
+  $("taskView").hidden = !inDemo && !observing && !hasTask;
+  $("startDemo").hidden = inDemo || (system.observer.available && modeled);
+  $("startDemo").disabled = busy;
+  $("demoBanner").hidden = !inDemo;
+  if (inDemo) {
+    text("demoProgress", `${(system.demo.stepIndex ?? 0) + 1}/${system.demo.totalSteps || 1}`);
+    $("nextDemoStep").disabled = busy;
+    $("exitDemo").disabled = busy;
+  }
   text("setupProject", system.project.needsSelection ? "选择项目" : system.project.name);
   text("setupModelSummary", modeled ? config.model : "连接模型");
   text("startObserver", !system.observer.available ? "请先在 Codex 中开始一个任务" : system.project.needsSelection ? "选择工作项目" : modeled ? "开始观察此项目" : "连接模型并开始");
-  text("taskHost", system.project.name + " · " + hostName(state.session.host));
+  text("taskHost", inDemo ? "离线演示 · 固定示例" : system.project.name + " · " + hostName(state.session.host));
+  $("sessionsButton").hidden = inDemo;
   text("sessionsButton", system.selection?.pending ? "观察任务 · " + system.selection.pending + " 条提醒" : "观察任务");
   text("statusDetail", status.detail);
   text("taskStatus", status.title);
   $("taskStatus").hidden = attention || Boolean(status.receipt);
   $("statusDetail").hidden = attention || Boolean(status.receipt);
-  $("connectModel").hidden = !observing || modeled || attention;
-  $("retryCheck").hidden = !observing || state.muted || !modeled || !independent || status.ring !== "unknown" || !state.observation.evidence.some((e) => e.role === "assistant");
-  $("resumeTask").hidden = !observing || !state.muted;
+  $("connectModel").hidden = inDemo || !observing || modeled || attention;
+  $("retryCheck").hidden = inDemo || !observing || state.muted || !modeled || !independent || status.ring !== "unknown" || !state.observation.evidence.some((e) => e.role === "assistant");
+  $("resumeTask").hidden = inDemo || !observing || !state.muted;
+  $("quickPause").hidden = inDemo;
   text("quickPause", observing ? "暂停观察" : "继续观察");
   $("directionCard").hidden = !attention;
   if (attention) {
@@ -110,7 +122,11 @@ function render() {
   $("receiptGuidance").hidden = !receipt?.guidance;
   text("confirmedGuidance", receipt?.guidance);
   if (receipt) {
-    const copy = receipt.delivery === "received" ? ["原任务已读取纠正内容", "送达的是你确认的完整文字，是否落实仍需查看后续回复。"]
+    const copy = inDemo
+      ? (receipt.delivery === "not-required"
+        ? ["已忽略演示提醒", "不代表接受助手的新方案。可点击“下一步场景”继续体验。"]
+        : ["纠正内容已生成（离线演示）", "真实使用时粘贴到原 Codex 任务即可生效。"])
+      : receipt.delivery === "received" ? ["原任务已读取纠正内容", "送达的是你确认的完整文字，是否落实仍需查看后续回复。"]
       : receipt.delivery === "manual" ? ["纠正内容已保存", "粘贴到原 Codex 任务后才会生效。"]
       : receipt.delivery === "not-required" ? ["已忽略这条提醒", "不代表接受助手的新方案。"]
       : ["纠正内容已保存，等待原任务读取", "助手下次读取 Hoop 决定时会收到。尚未确认送达。"];
@@ -248,6 +264,21 @@ $("nativePicker").onclick = () => window.webkit.messageHandlers.projectPicker.po
 $("quitNative").hidden = !window.webkit?.messageHandlers?.quit;
 $("quitNative").onclick = () => window.webkit.messageHandlers.quit.postMessage({});
 $("startObserver").onclick = () => system.project.needsSelection ? void openProject() : config?.mode === "model" && config.hasApiKey ? void toggleObserver(true) : void openModel(true);
+async function runDemoAction(route, onDone) {
+  if (busy) return;
+  busy = true; changingProject = true; render();
+  try {
+    const payload = await api(route, {});
+    const [nextSystem, nextConfig] = await Promise.all([api("/api/system"), api("/api/analyzer")]);
+    state = payload.state; system = nextSystem; config = nextConfig;
+    onDone?.();
+    panel(); renderSystem();
+  } catch (e) { toast(e.message); }
+  finally { busy = false; changingProject = false; render(); }
+}
+$("startDemo").onclick = () => void runDemoAction("/api/demo/start", () => { lastAttention = ""; expanded = true; });
+$("nextDemoStep").onclick = () => void runDemoAction("/api/demo/step", () => { expanded = true; });
+$("exitDemo").onclick = () => void runDemoAction("/api/demo/exit", () => { lastAttention = ""; expanded = !system.observer.enabled && !state.mission.raw; });
 $("observerToggle").onchange = (event) => void toggleObserver(event.target.checked);
 $("analyzerEntry").onclick = $("connectModel").onclick = () => void openModel();
 $("setupModel").onclick = () => void openModel();
@@ -335,7 +366,7 @@ async function boot() {
   if (location.protocol === "file:") { text("statusTitle", "请通过启动命令打开 Hoop"); text("contextLabel", "在项目文件夹运行 npm start"); return; }
   try {
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
-    connected = true; expanded = !system.observer.enabled && !state.mission.raw; renderSystem();
+    connected = true; expanded = Boolean(system.demo?.active) || (!system.observer.enabled && !state.mission.raw); renderSystem();
     const source = new EventSource("/events");
     source.onmessage = (event) => { try { const next = JSON.parse(event.data); if (changingProject || next.project.root !== system.project.path) return; state = next; connected = true; render(); } catch {} };
     source.onerror = () => { connected = false; render(); };
