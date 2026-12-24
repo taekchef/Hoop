@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0e1016" />
   <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
   <title>Hoop</title>
   <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
@@ -13,24 +13,102 @@
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
-      <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
-          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
-          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
-        </svg>
-        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
+  <main class="companion" id="companion" data-compact="true" data-mode="idle" data-state="dormant" aria-label="Hoop 任务方向">
+    <!-- Frameless Aurora Ribbon & Ambient Typography HUD (resting states: idle / checking / setup / resolved) -->
+    <header class="hud-bar" id="hudBar">
+      <button class="hud-trigger" id="statusButton" aria-expanded="false" aria-controls="mainView">
+        <span class="aurora-silk" id="auroraRibbon" data-state="dormant" aria-hidden="true">
+          <svg class="aurora-svg" viewBox="0 0 40 20" width="36" height="18" fill="none">
+            <defs>
+              <linearGradient id="auroraIdleGrad" x1="0" y1="10" x2="40" y2="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#C8D6E8" stop-opacity="0" />
+                <stop offset="22%" stop-color="#C8D6E8" stop-opacity="0.9" />
+                <stop offset="72%" stop-color="#8AB8FF" stop-opacity="0.95" />
+                <stop offset="100%" stop-color="#8AB8FF" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="auroraCheckGrad" x1="0" y1="10" x2="40" y2="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#A5B4FC" stop-opacity="0" />
+                <stop offset="28%" stop-color="#A5B4FC" stop-opacity="0.95" />
+                <stop offset="68%" stop-color="#EEF2FF" stop-opacity="1" />
+                <stop offset="100%" stop-color="#A5B4FC" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="auroraSetupGrad" x1="0" y1="10" x2="40" y2="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0" />
+                <stop offset="25%" stop-color="#CBD5E1" stop-opacity="0.55" />
+                <stop offset="75%" stop-color="#94A3B8" stop-opacity="0.55" />
+                <stop offset="100%" stop-color="#94A3B8" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="auroraResolvedGrad" x1="0" y1="10" x2="40" y2="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#6EE7B7" stop-opacity="0" />
+                <stop offset="24%" stop-color="#6EE7B7" stop-opacity="0.92" />
+                <stop offset="76%" stop-color="#A7F3D0" stop-opacity="0.98" />
+                <stop offset="100%" stop-color="#A7F3D0" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="auroraDriftGrad" x1="0" y1="10" x2="40" y2="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#F5B971" stop-opacity="0" />
+                <stop offset="25%" stop-color="#F5B971" stop-opacity="0.95" />
+                <stop offset="75%" stop-color="#F28B82" stop-opacity="0.95" />
+                <stop offset="100%" stop-color="#F28B82" stop-opacity="0" />
+              </linearGradient>
+              <filter id="auroraMist" x="-20%" y="-80%" width="140%" height="260%">
+                <feGaussianBlur stdDeviation="2.2" />
+              </filter>
+            </defs>
+            <!-- Soft vertical mist halo -->
+            <path class="silk-mist" d="M 3 10 Q 12 8.2, 20 10 T 37 10" stroke-width="5.5" stroke-linecap="round" filter="url(#auroraMist)" />
+            <!-- Whisper-thin luminous core thread -->
+            <path class="silk-core" d="M 3 10 Q 12 8.2, 20 10 T 37 10" stroke-width="1.6" stroke-linecap="round" />
+            <!-- Undulating checking wave (shown in checking state) -->
+            <path class="silk-wave-mist" d="M 2 10 C 8 4.5, 14 15.5, 20 10 C 26 4.5, 32 15.5, 38 10" stroke-width="4.5" stroke-linecap="round" filter="url(#auroraMist)" />
+            <path class="silk-wave-core" d="M 2 10 C 8 4.5, 14 15.5, 20 10 C 26 4.5, 32 15.5, 38 10" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span class="hud-copy">
+          <strong class="hud-title" id="statusTitle">正在连接 Hoop</strong>
+          <small class="hud-sub" id="contextLabel" hidden>读取当前项目</small>
+        </span>
       </button>
-      <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
+      <button class="setup-ghost-pill" id="setupActionBtn" hidden>选项目 →</button>
+      <button class="hud-settings-btn" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
         <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
     </header>
+
+    <!-- Drift Intervention Sheet (436x156px, r=24px, smoked-veil editorial glass) -->
+    <section class="drift-sheet" id="driftSheet" hidden aria-live="polite" aria-label="方向偏移提醒">
+      <div class="aurora-horizon-top" aria-hidden="true"></div>
+      <div class="drift-header">
+        <span class="drift-eyebrow" id="driftEyebrow">方向偏移</span>
+        <button class="drift-close" id="driftDismiss" data-decision="ignore" aria-label="忽略这条提醒" title="忽略 (Esc)">×</button>
+      </div>
+      <div class="drift-body">
+        <p class="drift-headline" id="difference"></p>
+        <p class="drift-subcopy" id="driftSubcopy"></p>
+      </div>
+      <details class="evidence-disclosure drift-evidence" id="decisionEvidence" hidden>
+        <summary>两边的原话</summary>
+        <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
+        <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
+      </details>
+      <div class="drift-actions">
+        <button class="ivory-chip" id="driftStayBtn" data-decision="stay"><span>拉回</span><kbd>1</kbd></button>
+        <button class="ghost-action" id="driftCompareBtn" data-decision="compare"><span>对比</span><kbd>2</kbd></button>
+        <button class="ghost-action" id="driftSpeakBtn" type="button"><span>说一句</span><kbd>3</kbd></button>
+      </div>
+    </section>
+
+    <!-- Drift Custom Input Bar (436x50px, r=20px, weightless smoked-veil bar) -->
+    <form class="drift-input-bar" id="driftInputBar" hidden>
+      <div class="aurora-horizon-bottom" aria-hidden="true"></div>
+      <input class="drift-input" id="driftInput" type="text" autocomplete="off" spellcheck="false" placeholder="告诉 AI 你的想法…" aria-label="输入给 AI 的方向补充" />
+      <div class="drift-input-actions">
+        <button class="frosted-send" id="driftSendBtn" type="submit"><span>发送</span><kbd>↵</kbd></button>
+        <button class="quiet-esc" id="driftEscBtn" type="button"><kbd>Esc</kbd></button>
+      </div>
+    </form>
+
+    <!-- Expanded Secondary View (setup details / task detail / receipt) -->
     <div id="mainView" class="main-view" hidden>
       <section id="setupView" hidden>
         <h1>连接 Codex</h1>
@@ -47,19 +125,17 @@
         <button class="text-button" id="connectModel" hidden>连接检查模型</button>
         <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
         <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
-        <div id="directionCard" class="direction-card" hidden>
-          <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
-        </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
+        <section id="receipt" class="receipt" hidden aria-live="polite">
+          <strong id="receiptTitle"></strong>
+          <p id="receiptDetail"></p>
+          <details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details>
+          <button class="text-button" id="copyAgain" hidden>复制纠正内容</button>
+        </section>
         <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
       </section>
     </div>
+
+    <!-- Settings / Project / Analyzer / Sessions Popover Panels -->
     <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
       <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
       <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
@@ -74,6 +150,7 @@
       <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
       <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
     </section>
+
     <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
       <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
       <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
@@ -81,6 +158,7 @@
       <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
       <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
     </section>
+
     <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
       <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
       <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
@@ -95,6 +173,7 @@
         <p class="setup-footnote">连接测试使用固定示例。</p>
       </form>
     </section>
+
     <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
       <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
       <p class="panel-intro" id="sessionsScope"></p>
@@ -102,6 +181,7 @@
       <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
       <div id="sessionList"></div>
     </section>
+
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
   <script type="module" src="./overlay.js"></script>

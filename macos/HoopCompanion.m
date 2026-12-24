@@ -23,6 +23,9 @@
 
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property(strong) NSPanel *window;
+@property(strong) NSView *rootView;
+@property(strong) NSGlassEffectView *glassView;
+@property(strong) HoopDragView *dragView;
 @property(strong) WKWebView *webView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
@@ -36,6 +39,7 @@
 @property BOOL loadedHoop;
 @property BOOL terminating;
 @property BOOL needsSelection;
+@property BOOL framelessMode;
 @end
 
 @implementation HoopAppDelegate
@@ -114,8 +118,26 @@
   [NSUserDefaults.standardUserDefaults setObject:NSStringFromPoint(NSMakePoint(NSMaxX(self.window.frame), NSMaxY(self.window.frame))) forKey:@"HoopTopRight"];
 }
 
+- (void)applyFrameless:(BOOL)frameless cornerRadius:(CGFloat)cornerRadius {
+  CGFloat radius = cornerRadius > 0 ? cornerRadius : 22;
+  self.glassView.cornerRadius = radius;
+  if (frameless == self.framelessMode) return;
+  self.framelessMode = frameless;
+  if (frameless) {
+    self.glassView.contentView = nil;
+    self.glassView.hidden = YES;
+    self.webView.frame = self.rootView.bounds;
+    [self.rootView addSubview:self.webView positioned:NSWindowBelow relativeTo:self.dragView];
+  } else {
+    [self.webView removeFromSuperview];
+    self.glassView.hidden = NO;
+    self.webView.frame = self.glassView.bounds;
+    self.glassView.contentView = self.webView;
+  }
+}
+
 - (void)makeWindow {
-  NSSize size = NSMakeSize(280, 76);
+  NSSize size = NSMakeSize(192, 52);
   self.window = [[HoopPanel alloc]
     initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
@@ -129,7 +151,7 @@
   self.window.floatingPanel = YES;
   self.window.level = NSFloatingWindowLevel;
   self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  self.window.minSize = NSMakeSize(280, 76);
+  self.window.minSize = NSMakeSize(160, 36);
   self.window.delegate = self;
 
   NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
@@ -157,15 +179,19 @@
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
   glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
+  glassView.cornerRadius = 22;
   glassView.style = NSGlassEffectViewStyleRegular;
   self.webView.frame = glassView.bounds;
   glassView.contentView = self.webView;
   [rootView addSubview:glassView];
   HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
-    NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
+    0, NSMaxY(rootView.bounds) - 8, rootView.bounds.size.width, 8)];
   dragView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
   [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:glassView];
+  self.rootView = rootView;
+  self.glassView = glassView;
+  self.dragView = dragView;
+  self.framelessMode = NO;
   self.window.contentView = rootView;
 
   [self showLoadingState];
@@ -198,7 +224,7 @@
 }
 
 - (void)showLoadingState {
-  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:18px;background:transparent;color:CanvasText;font:12px -apple-system}</style>正在启动 Hoop…" baseURL:nil];
+  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:10px 14px;background:transparent;color:#f3f5f8;font:12px -apple-system;text-shadow:0 1px 8px rgba(6,8,14,.9)}</style>正在启动 Hoop…" baseURL:nil];
 }
 
 - (NSString *)option:(NSString *)name {
@@ -262,19 +288,28 @@
   }
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
-    CGFloat height = [message.body[@"height"] doubleValue] + 16;
-    CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
+    BOOL frameless = [message.body[@"frameless"] boolValue];
+    CGFloat cornerRadius = message.body[@"cornerRadius"] ? [message.body[@"cornerRadius"] doubleValue] : 22;
+    CGFloat pad = frameless ? 0 : 16;
+    CGFloat rawHeight = [message.body[@"height"] doubleValue];
+    CGFloat rawWidth = [message.body[@"width"] doubleValue];
+    CGFloat height = MAX(36, MIN(676, rawHeight + pad));
+    CGFloat width = MAX(160, MIN(460, rawWidth + pad));
     NSRect frame = self.window.frame;
-    height = MAX(76, MIN(676, height));
-    height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
+    if (self.window.screen) {
+      height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
+    }
     frame.origin.y += frame.size.height - height;
     frame.origin.x += frame.size.width - width;
     frame.size.width = width;
     frame.size.height = height;
-    NSRect visible = self.window.screen.visibleFrame;
-    frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
-    frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
+    if (self.window.screen) {
+      NSRect visible = self.window.screen.visibleFrame;
+      frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
+      frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
+    }
     [self.window setFrame:frame display:YES animate:NO];
+    [self applyFrameless:frameless cornerRadius:cornerRadius];
     return;
   }
   if (![message.name isEqualToString:@"projectPicker"]) return;
@@ -332,8 +367,9 @@
   NSString *escaped = [[[message stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
     stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
     stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
-  NSRect frame = self.window.frame; frame.origin.y += frame.size.height - 220; frame.size.height = 220; [self.window setFrame:frame display:YES];
-  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:24px;background:transparent;color:CanvasText;font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.7;line-height:1.6}button{padding:8px 14px;font:inherit;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
+  [self applyFrameless:NO cornerRadius:22];
+  NSRect frame = self.window.frame; frame.origin.y += frame.size.height - 220; frame.size.width = MAX(frame.size.width, 320); frame.size.height = 220; [self.window setFrame:frame display:YES];
+  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:24px;background:transparent;color:#f3f5f8;font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.7;line-height:1.6}button{padding:8px 14px;font:inherit;cursor:pointer;border-radius:8px;border:0;background:#f5f7fa;color:#0b0d12}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
   [self.webView loadHTMLString:html baseURL:nil];
 }
 
