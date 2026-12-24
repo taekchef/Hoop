@@ -7,14 +7,17 @@ let state;
 let system;
 let config;
 let connected = false;
-let expanded = false;
+let expanded = true;
 let activePanel = "";
 let busy = false;
 let toastTimer;
 let lastAttention = "";
-let lastNativeHeight = 0;
+let lastNativeSize = "";
 let previousReceipt;
 let lastRetainedRule = false;
+let retainRuleActive = false;
+let spotlightOpen = false;
+let detailOpen = false;
 let sessions = [];
 let modelStartsObserver = false;
 let changingProject = false;
@@ -28,21 +31,25 @@ const text = (id, value) => {
   if (el) el.textContent = value || "";
 };
 
+function conciseLine(value) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
 function createDemoState(rules = []) {
   const now = new Date().toISOString();
   const humanDirection = "加一个摘录笔记本，和普通笔记本平级，直接复用现有列表和导航。";
   const agentDirection = "新建 src/excerpt/ 独立子系统，单独做一套侧边栏和排序逻辑。";
-  const summary = "助手准备另起一套独立摘录系统，和你要求的平级笔记本不太一样。";
+  const summary = "助手准备另起一套独立摘录系统，和你要求的平级笔记本偏离较大。";
   return {
     schemaVersion: 1,
     project: { id: "weibei-demo", name: "weibei-app", root: "/demo/weibei-app" },
-    session: { id: "demo-excerpt-notebook", title: "新增摘录笔记本", host: "codex", updatedAt: now },
+    session: { id: "demo-excerpt-notebook", title: "平级摘录笔记本", host: "codex", updatedAt: now },
     status: "drift",
     stance: "balance",
     muted: false,
     mission: {
       raw: humanDirection,
-      summary: "新增摘录笔记本",
+      summary: "平级摘录笔记本",
       constraints: ["和普通笔记本平级", "复用现有列表和导航"],
       source: "demo",
       updatedAt: now
@@ -71,8 +78,10 @@ function createDemoState(rules = []) {
     pendingDecision: {
       id: "demo-decision-" + Date.now(),
       kind: "drift",
-      title: "方向有点偏",
+      title: "方向拉偏",
       summary,
+      humanShort: "平级摘录笔记本",
+      agentShort: "新建独立摘录系统",
       humanDirection,
       agentDirection,
       why: summary,
@@ -129,20 +138,49 @@ function toast(message) {
   text("toast", message);
   $("toast").hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2400);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2200);
 }
 
 function sizeNative() {
-  const content = activePanel ? $(activePanel) : $("mainView");
+  const companion = $("companion");
   const compact = !activePanel && !expanded;
-  $("companion").dataset.compact = String(compact);
-  const height = compact ? 56 : Math.min(680, 62 + content.scrollHeight);
-  const width = compact ? 296 : 392;
+  companion.dataset.compact = String(compact);
+  $("compactPill").hidden = !compact;
+  $("compactPill").setAttribute("aria-expanded", String(!compact));
+  $("mainView").hidden = Boolean(activePanel) || compact;
+
+  const view = companion.dataset.view || "setup";
+  const width = compact ? 240 : (!activePanel && ["setup", "calm", "resolved"].includes(view) ? 296 : 320);
+  const content = activePanel ? $(activePanel) : (compact ? $("compactPill") : $("mainView"));
+  const height = compact ? 46 : Math.min(620, Math.max(180, content.scrollHeight + 2));
   const size = width + ":" + height;
-  if (size !== lastNativeHeight) {
+  if (size !== lastNativeSize) {
     window.webkit?.messageHandlers?.resize?.postMessage({ height, width });
-    lastNativeHeight = size;
+    lastNativeSize = size;
   }
+}
+
+function setSpotlight(open) {
+  spotlightOpen = Boolean(open);
+  $("spotlightBar").hidden = !spotlightOpen;
+  $("sayToggleButton").setAttribute("aria-expanded", String(spotlightOpen));
+  if (spotlightOpen) {
+    requestAnimationFrame(() => $("customSteering").focus());
+  }
+  sizeNative();
+}
+
+function setDetail(open) {
+  detailOpen = Boolean(open);
+  $("detailDrawer").hidden = !detailOpen;
+  $("detailToggle").setAttribute("aria-expanded", String(detailOpen));
+  $("detailToggle").textContent = detailOpen ? "收起 ⌄" : "详情 ›";
+  sizeNative();
+}
+
+function setRetainRule(active) {
+  retainRuleActive = Boolean(active);
+  $("retainRuleToggle").setAttribute("aria-checked", String(retainRuleActive));
 }
 
 function panel(name = "", remember = true) {
@@ -150,7 +188,6 @@ function panel(name = "", remember = true) {
   if (!name && remember) panelHistory.length = 0;
   activePanel = name;
   panels.forEach((p) => { p.hidden = p.id !== name; });
-  $("mainView").hidden = Boolean(name) || !expanded;
   $("settingsButton").setAttribute("aria-expanded", String(name === "settingsPanel"));
   if (name === "memoryPanel") renderMemory();
   sizeNative();
@@ -170,20 +207,20 @@ function relativeTime(value) {
   return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
 
-function minimalStatusLabel(ring, currentSystem, hasTask, isConnected) {
+function compactSummary(ring, currentSystem, hasTask, isConnected) {
   if (!isConnected) return "连接已断开";
-  if (currentSystem.project.needsSelection) return "尚未连接项目";
+  if (currentSystem.project.needsSelection) return "Hoop · 选择项目";
   const prefix = currentSystem.project.name;
   const map = {
-    drift: "方向有点偏",
-    fork: "方向有点偏",
+    drift: "方向偏了",
+    fork: "方向分叉",
     aligned: "方向一致",
-    resolved: "已调整方向",
-    listening: "正在核对",
-    awaiting: "等待助手读取",
+    resolved: "已拉回",
+    listening: "正在检查",
+    awaiting: "等待送达",
     paused: "已暂停",
     dormant: hasTask ? "待命中" : "等待任务",
-    unknown: "等待核对"
+    unknown: "等待检查"
   };
   return `${prefix} · ${map[ring] || "待命中"}`;
 }
@@ -193,20 +230,13 @@ function formatModelSummary(cfg) {
   const isDeepseek = !cfg.model || cfg.endpoint === "https://api.deepseek.com" || cfg.model.includes("deepseek");
   const name = isDeepseek ? "DeepSeek" : cfg.model;
   const ready = cfg.mode === "model" && Boolean(cfg.hasApiKey);
-  return {
-    text: `${name} · ${ready ? "已就绪" : "去填密钥"}`,
-    ready
-  };
+  return { text: `${name} · ${ready ? "已就绪" : "去填密钥"}`, ready };
 }
 
 function renderMemory() {
   const current = activeState();
   const rules = current?.memory?.rules || [];
-  const countEl = $("memoryQuickCount");
-  if (countEl) {
-    countEl.textContent = String(rules.length);
-    countEl.hidden = rules.length === 0;
-  }
+  $("memoryDot").hidden = rules.length === 0;
 
   const list = $("memoryList");
   if (!list) return;
@@ -215,7 +245,7 @@ function renderMemory() {
   if (!rules.length) {
     const empty = document.createElement("div");
     empty.className = "memory-empty";
-    empty.textContent = "还没有记住的规矩。纠偏时勾选“顺便记住这条规矩”，以后助手就会沿用。";
+    empty.textContent = "还没有记住的规矩。说一句时点亮图钉，以后助手就会沿用。";
     list.append(empty);
     sizeNative();
     return;
@@ -259,101 +289,92 @@ function render() {
   const status = companionStatus(currentState, currentSystem, currentConfig, isConnected);
   const attention = ["fork", "drift"].includes(status.ring);
   const modeled = currentConfig?.mode === "model" && Boolean(currentConfig?.hasApiKey);
-  const taskName = currentState.session.title || currentState.mission.summary;
+  const receipt = status.receipt;
+  const showSetup = !demoMode && !observing && !hasTask;
 
-  $("directionRing").dataset.state = status.ring;
-  $("companion").dataset.state = status.ring;
+  // Determine active HUD view & optical ring state
+  const view = showSetup ? "setup" : attention ? "drift" : receipt ? "resolved" : "calm";
+  const ringState = showSetup ? "dormant" : status.ring;
+
+  $("companion").dataset.state = ringState;
+  $("companion").dataset.view = view;
+  $("heroStage").dataset.state = ringState;
+  $("directionRing").dataset.state = ringState;
+  $("compactRing").dataset.state = ringState;
+
+  text("compactLabel", compactSummary(ringState, currentSystem, hasTask, isConnected));
   window.webkit?.messageHandlers?.status?.postMessage({ title: status.compact, attention, observing });
 
-  // Topbar
-  const displayTitle = hasTask ? taskName : "Hoop";
-  const displaySubtitle = minimalStatusLabel(status.ring, currentSystem, hasTask, isConnected);
-  text("statusTitle", displayTitle);
-  text("contextLabel", displaySubtitle);
-  $("statusButton").title = `${displayTitle} · ${displaySubtitle}`;
+  // Frameless corner chrome
+  $("projectPill").hidden = showSetup;
+  text("projectPillName", currentSystem.project.name || "Hoop");
+  $("demoExitChip").hidden = !demoMode;
+  $("memoryQuickButton").hidden = showSetup;
 
-  // Setup vs Task view
-  const showSetup = !demoMode && !observing && !hasTask;
+  // Views visibility
   $("setupView").hidden = !showSetup;
   $("taskView").hidden = showSetup;
 
-  // Setup rows
-  const projEl = $("setupProject");
-  text("setupProject", currentSystem.project.needsSelection ? "选一个文件夹" : currentSystem.project.name);
-  projEl?.parentElement?.classList.toggle("is-ready", !currentSystem.project.needsSelection);
+  // Setup View
+  if (showSetup) {
+    if (currentSystem.project.needsSelection) {
+      text("setupHint", "选个项目，开始盯着");
+      text("chooseProject", "选择项目");
+    } else if (!modeled) {
+      text("setupHint", `${currentSystem.project.name} · 填个密钥即可开始`);
+      text("chooseProject", "配置模型");
+    } else {
+      text("setupHint", `${currentSystem.project.name} · 已就绪`);
+      text("chooseProject", "开始盯着");
+    }
+  }
 
-  const modelInfo = formatModelSummary(currentConfig);
-  text("setupModelSummary", modelInfo.text);
-  $("setupModelSummary")?.parentElement?.classList.toggle("is-ready", modelInfo.ready);
-
-  const readyToStart = currentSystem.observer.available && !currentSystem.project.needsSelection && modeled;
-  $("startObserver").disabled = !readyToStart;
-  text(
-    "startObserver",
-    !currentSystem.observer.available
-      ? "未找到本机 Codex 任务目录"
-      : readyToStart
-        ? "开始盯着这个项目"
-        : "先选项目并填好密钥"
-  );
-
-  // Calm / Aligned state
-  const receipt = status.receipt;
+  // Calm / Aligned / Listening / Paused View
   $("calmState").hidden = attention || Boolean(receipt);
-  if (!attention && !receipt) {
-    const headline = status.ring === "aligned"
-      ? "目前方向一致，不需要你操心。"
-      : status.ring === "listening"
-        ? "正在核对助手的最新回复。"
-        : status.ring === "paused"
-          ? "已暂停盯着这个任务。"
-          : !hasTask
-            ? "等待你在 Codex 里开始一个任务。"
-            : status.title;
-    text("taskStatus", headline);
-
+  if (!showSetup && !attention && !receipt) {
+    const anchor = conciseLine(currentState.session.title || currentState.mission.summary || currentState.mission.raw);
     const goalEl = $("missionGoal");
-    if (hasTask) {
-      goalEl.textContent = currentState.mission.raw;
+    if (anchor) {
+      goalEl.textContent = anchor;
       goalEl.hidden = false;
     } else {
       goalEl.hidden = true;
     }
 
-    const rulesCount = currentState.memory?.rules?.length || 0;
-    const metaBits = [];
-    const ts = relativeTime(currentState.observation.lastEventAt || (hasTask && currentState.updatedAt));
-    if (ts) metaBits.push(`最近检查：${ts}`);
-    if (rulesCount) metaBits.push(`已记住 ${rulesCount} 条规矩`);
-    const calmDetailText = status.ring === "aligned"
-      ? (metaBits.join(" · ") || "有偏离时会自动提醒你。")
-      : status.detail;
-    text("statusDetail", calmDetailText);
-    text("lastSeen", "");
+    const label = ringState === "aligned"
+      ? "方向一致"
+      : ringState === "listening"
+        ? "正在检查"
+        : ringState === "paused"
+          ? "已暂停"
+          : !hasTask
+            ? "等待任务"
+            : status.compact;
+    text("taskStatus", label);
   }
 
   $("connectModel").hidden = demoMode || !observing || modeled || attention;
   $("retryCheck").hidden = demoMode || !observing || currentState.muted || !modeled || !independent || status.ring !== "unknown" || !currentState.observation.evidence.some((e) => e.role === "assistant");
   $("resumeTask").hidden = demoMode || !observing || !currentState.muted;
   $("idleDemoButton").hidden = demoMode || attention || Boolean(receipt) || hasTask;
-  $("refreshButton").hidden = demoMode;
 
-  // Drift / Fork decision view
+  // Drift / Fork View
   $("directionCard").hidden = !attention;
   if (attention && pending) {
-    text("difference", pending.summary || pending.reasons?.[0] || pending.why);
-    text("humanDirection", pending.humanDirection);
-    text("agentDirection", pending.agentDirection);
+    text("humanDirection", pending.humanShort || conciseLine(pending.humanDirection));
+    text("agentDirection", pending.agentShort || conciseLine(pending.agentDirection));
+    text("difference", pending.summary || pending.reasons?.[0] || pending.why || "");
+    text("humanFull", pending.humanDirection || "");
+    text("agentFull", pending.agentDirection || "");
     if (pending.id !== lastAttention) {
       lastAttention = pending.id;
       expanded = true;
       $("customSteering").value = "";
-      $("retainRuleToggle").checked = false;
+      setRetainRule(false);
+      setSpotlight(false);
+      setDetail(false);
     }
   }
-
-  $("demoInlineControls").hidden = !demoMode;
-  $("collapseButton").hidden = demoMode;
 
   // Auto-collapse when live receipt is delivered
   if (!demoMode && receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) {
@@ -361,46 +382,34 @@ function render() {
   }
   previousReceipt = receipt;
 
-  // Resolved Receipt view
+  // Resolved Receipt View
   $("receipt").hidden = !receipt || attention;
   if (receipt && !attention) {
     const isIgnored = receipt.delivery === "not-required";
     const isManual = receipt.delivery === "manual";
     const title = isIgnored
-      ? "已忽略这次提醒"
+      ? "已忽略"
       : isManual
-        ? "纠偏内容已复制"
-        : "已把新方向传给助手";
-    const detail = isIgnored
-      ? "这次保持安静，不代表接受新方案。"
-      : isManual
-        ? "粘贴到 Codex 对话里即可生效。"
-        : demoMode
-          ? "助手会按你刚确认的方向继续，接下来保持安静。"
-          : "已送达当前会话，接下来会继续帮你盯着。";
+        ? "已复制指令"
+        : "已拉回";
+    const sub = lastRetainedRule
+      ? "已记住这条规矩"
+      : isIgnored
+        ? "这次保持安静"
+        : isManual
+          ? "粘贴到 Codex 即可生效"
+          : "方向已对齐，继续盯着";
 
     text("receiptTitle", title);
-    text("receiptDetail", detail);
+    text("receiptDetail", sub);
 
-    const quoteEl = $("confirmedGuidance");
-    if (receipt.guidance) {
-      quoteEl.textContent = receipt.guidance;
-      quoteEl.hidden = false;
-    } else {
-      quoteEl.hidden = true;
-    }
-
-    $("receiptRetained").hidden = !lastRetainedRule;
     $("copyAgain").hidden = demoMode || !receipt.guidance || receipt.delivery === "received";
     $("demoReplayResolved").hidden = !demoMode;
     $("demoExitResolved").hidden = !demoMode;
     $("receiptCollapse").hidden = demoMode;
   }
 
-  $("statusButton").setAttribute("aria-expanded", String(expanded));
-  $("mainView").hidden = Boolean(activePanel) || !expanded;
   document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !isConnected; });
-
   renderMemory();
   sizeNative();
 }
@@ -443,6 +452,9 @@ function startDemo() {
   demoState = createDemoState(preservedRules);
   lastAttention = "";
   expanded = true;
+  setSpotlight(false);
+  setDetail(false);
+  setRetainRule(false);
   panel();
   render();
 }
@@ -451,9 +463,12 @@ function exitDemo() {
   demoMode = false;
   lastRetainedRule = false;
   lastAttention = "";
+  setSpotlight(false);
+  setDetail(false);
+  setRetainRule(false);
   panel();
   if (state && system) {
-    expanded = !system.observer.enabled && !state.mission.raw;
+    expanded = true;
     renderSystem();
   } else {
     render();
@@ -476,7 +491,7 @@ async function openModel(start = false) {
     $("analyzerModel").value = preset ? "deepseek-v4-flash" : config.model;
     $("analyzerKey").value = "";
     $("analyzerKey").placeholder = config.hasApiKey ? "已保存；留空表示不修改" : "填入 API 密钥";
-    text("keyStorage", config.keyStorage === "keychain" ? "密钥保存在本机钥匙串" : "读取自 HOOP_ANALYZER_API_KEY 环境变量");
+    text("keyStorage", config.keyStorage === "keychain" ? "保存在本机钥匙串" : "来自环境变量");
     text("analyzerStatus", "");
     text("saveModel", start ? "验证并开始" : "验证并保存");
     text("modelScope", `${system.project.name} · 使用自己的密钥，本地直连。`);
@@ -491,7 +506,7 @@ async function openProject() {
   text("projectError", "");
   $("nativePicker").hidden = !window.webkit?.messageHandlers?.projectPicker;
   panel("projectPanel");
-  $("recentProjects").textContent = "正在查找最近的项目…";
+  $("recentProjects").innerHTML = '<div class="panel-empty">正在查找最近项目…</div>';
   try {
     const projects = await api("/api/projects");
     $("recentProjects").replaceChildren();
@@ -508,19 +523,22 @@ async function openProject() {
       $("recentProjects").append(button);
     }
     if (!projects.length) {
-      $("recentProjects").textContent = "还没找到最近项目，可以手动填一个文件夹路径。";
+      const empty = document.createElement("div");
+      empty.className = "panel-empty";
+      empty.textContent = "未找到最近项目，可手动输入文件夹路径。";
+      $("recentProjects").append(empty);
       $("projectPathDetails").open = !window.webkit?.messageHandlers?.projectPicker;
     }
     sizeNative();
   } catch (e) {
-    text("recentProjects", e.message);
+    $("recentProjects").innerHTML = `<div class="panel-empty">${e.message}</div>`;
   }
 }
 
 async function toggleObserver(enabled) {
   try {
     system.observer = await api("/api/observer", { enabled });
-    expanded = enabled && !state.mission.raw;
+    expanded = true;
     renderSystem();
     panel();
   } catch (e) {
@@ -568,7 +586,9 @@ async function demoDecide(action, customNote, retainRule) {
     at: new Date().toISOString()
   };
   $("customSteering").value = "";
-  $("retainRuleToggle").checked = false;
+  setRetainRule(false);
+  setSpotlight(false);
+  setDetail(false);
   render();
 }
 
@@ -576,7 +596,7 @@ function prepareDecision(action) {
   const current = activeState();
   if (busy || !current?.pendingDecision) return;
   const customNote = $("customSteering").value.trim();
-  const retainRule = Boolean($("retainRuleToggle").checked);
+  const retainRule = retainRuleActive;
   if (demoMode) {
     void demoDecide(action, customNote, retainRule);
     return;
@@ -607,7 +627,9 @@ async function submitDecision(target) {
     state = payload.state;
     lastRetainedRule = target.action === "stay" && Boolean(target.retainRule);
     $("customSteering").value = "";
-    $("retainRuleToggle").checked = false;
+    setRetainRule(false);
+    setSpotlight(false);
+    setDetail(false);
     if (target.manual && payload.result.guidance) await copyGuidance(payload.result.guidance);
     expanded = target.action !== "ignore" && state.lastDecision?.delivery !== "received";
     panel();
@@ -632,7 +654,7 @@ function modelInput() {
 async function saveModel() {
   if (!$("analyzerForm").reportValidity() || busy) return;
   busy = true;
-  const controls = [...$("analyzerPanel").querySelectorAll("button, input, select"), $("settingsButton"), $("statusButton")];
+  const controls = [...$("analyzerPanel").querySelectorAll("button, input, select"), $("settingsButton")];
   controls.forEach((control) => { control.disabled = true; });
   text("analyzerStatus", "正在验证连接…");
   try {
@@ -644,7 +666,7 @@ async function saveModel() {
     else backPanel();
     await loadSystem();
     renderSystem();
-    toast(modelStartsObserver ? "已开始盯着这个项目" : "模型已保存");
+    toast(modelStartsObserver ? "已开始盯着项目" : "模型已保存");
   } catch (e) {
     text("analyzerStatus", e.message);
   } finally {
@@ -690,7 +712,7 @@ function renderUsage() {
 }
 
 function renderSessions() {
-  text("sessionsScope", system.project.name + (system.observer.enabled ? " · 新任务会自动加入" : " · 已暂停盯着此项目"));
+  text("sessionsScope", system.project.name + (system.observer.enabled ? " · 新任务自动加入" : " · 已暂停"));
   text("followState", system.selection?.automatic ? "已开启" : "开启");
   const query = $("sessionSearch").value.trim().toLocaleLowerCase();
   const items = sessions.filter((s) => s.title.toLocaleLowerCase().includes(query));
@@ -700,10 +722,10 @@ function renderSessions() {
   list.dataset.signature = signature;
   list.replaceChildren();
   if (!items.length) {
-    const p = document.createElement("p");
-    p.className = "meta-note";
-    p.textContent = query ? "没有匹配的任务。" : "在 Codex 里开始任务后，会出现在这里。";
-    list.append(p);
+    const empty = document.createElement("div");
+    empty.className = "panel-empty";
+    empty.textContent = query ? "没有匹配的任务。" : "在 Codex 开始任务后会显示在这里。";
+    list.append(empty);
   }
   for (const item of items) {
     const row = document.createElement("div");
@@ -717,12 +739,12 @@ function renderSessions() {
     const activity = !item.observing || !system.observer.enabled
       ? "已暂停"
       : item.pending
-        ? "方向有点偏"
+        ? "方向偏了"
         : item.activity === "running"
           ? "进行中"
           : item.activity === "idle"
             ? "等待消息"
-            : "最近无更新";
+            : "无更新";
     small.textContent = [item.selected ? "当前" : "", activity, relativeTime(item.updatedAt)].filter(Boolean).join(" · ");
     button.append(title, small);
     button.setAttribute("aria-pressed", String(item.selected));
@@ -775,12 +797,9 @@ async function selectSession(id) {
   }
 }
 
-// Event bindings
-$("statusButton").onclick = () => {
-  expanded = !expanded;
-  panel();
-  render();
-};
+// ============================================================================
+// Event Bindings
+// ============================================================================
 
 const collapse = () => {
   expanded = false;
@@ -788,7 +807,16 @@ const collapse = () => {
   render();
 };
 
-$("collapseButton").onclick = collapse;
+$("compactPill").onclick = () => {
+  expanded = true;
+  panel();
+  render();
+};
+
+$("projectPill").onclick = () => {
+  if (!demoMode) collapse();
+};
+
 $("calmCollapseButton").onclick = collapse;
 $("receiptCollapse").onclick = collapse;
 
@@ -813,43 +841,54 @@ $("settingsButton").onclick = () => {
   }
 };
 
+$("detailToggle").onclick = () => setDetail(!detailOpen);
+$("sayToggleButton").onclick = () => setSpotlight(!spotlightOpen);
+$("retainRuleToggle").onclick = () => setRetainRule(!retainRuleActive);
+$("spotlightSend").onclick = () => prepareDecision("stay");
+$("customSteering").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    prepareDecision("stay");
+  }
+});
+
 $("startDemoButton").onclick = startDemo;
 $("idleDemoButton").onclick = startDemo;
 $("settingsDemoEntry").onclick = startDemo;
-$("demoReplayButton").onclick = startDemo;
 $("demoReplayResolved").onclick = startDemo;
-$("demoExitButton").onclick = exitDemo;
+$("demoExitChip").onclick = exitDemo;
 $("demoExitResolved").onclick = exitDemo;
 
-$("refreshButton").onclick = async () => {
-  try {
-    [state, system] = await Promise.all([api("/api/state"), api("/api/system")]);
-    renderSystem();
-    toast("已刷新");
-  } catch (e) {
-    toast(e.message);
+document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = backPanel; });
+
+$("chooseProject").onclick = () => {
+  if (!system) return;
+  if (system.project.needsSelection) {
+    if (window.webkit?.messageHandlers?.projectPicker) {
+      window.webkit.messageHandlers.projectPicker.postMessage({});
+    } else {
+      void openProject();
+    }
+  } else if (!(config?.mode === "model" && config.hasApiKey)) {
+    void openModel(true);
+  } else {
+    void toggleObserver(true);
   }
 };
 
-document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = backPanel; });
-$("chooseProject").onclick = $("projectEntry").onclick = openProject;
+$("projectEntry").onclick = openProject;
 $("projectForm").onsubmit = (event) => {
   event.preventDefault();
   void chooseProject($("projectPath").value.trim());
 };
+
 window.hoopChooseProject = (path) => void chooseProject(path);
 $("nativePicker").onclick = () => window.webkit.messageHandlers.projectPicker.postMessage({});
 $("quitNative").hidden = !window.webkit?.messageHandlers?.quit;
 $("quitNative").onclick = () => window.webkit.messageHandlers.quit.postMessage({});
 
-$("startObserver").onclick = () => {
-  if (system.project.needsSelection) void openProject();
-  else if (config?.mode === "model" && config.hasApiKey) void toggleObserver(true);
-  else void openModel(true);
-};
-
 $("observerToggle").onchange = (event) => void toggleObserver(event.target.checked);
-$("analyzerEntry").onclick = $("connectModel").onclick = $("setupModel").onclick = () => void openModel();
+$("analyzerEntry").onclick = $("connectModel").onclick = () => void openModel();
 
 $("modelProvider").onchange = () => {
   const preset = $("modelProvider").value === "deepseek";
@@ -871,7 +910,7 @@ $("resumeTask").onclick = async () => {
   try {
     state = await api("/api/mute", { session_id: state.session.id, muted: false });
     render();
-    toast("已恢复盯着这个任务");
+    toast("已恢复盯着任务");
   } catch (e) {
     toast(e.message);
   }
@@ -912,7 +951,7 @@ $("tasksEntry").onclick = async () => {
 $("sessionSearch").oninput = renderSessions;
 $("followTasks").onclick = () => void selectSession("");
 
-// Keyboard shortcuts: 1 (stay), 2 (compare), 3 (ignore), Esc (back / collapse)
+// Keyboard shortcuts: 1 (stay), 2 (compare), 3 (ignore), Esc (close spotlight / back / collapse)
 document.addEventListener("keydown", (event) => {
   if (busy && activePanel === "analyzerPanel" && event.key === "Escape") {
     event.preventDefault();
@@ -920,6 +959,8 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape") {
     if (activePanel) backPanel();
+    else if (spotlightOpen) setSpotlight(false);
+    else if (detailOpen) setDetail(false);
     else {
       expanded = false;
       panel();
@@ -952,14 +993,13 @@ window.addEventListener("resize", sizeNative);
 
 async function boot() {
   if (location.protocol === "file:") {
-    text("statusTitle", "Hoop");
-    text("contextLabel", "请运行 npm start 打开");
+    text("setupHint", "请运行 npm start 打开");
     return;
   }
   try {
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
     connected = true;
-    expanded = !system.observer.enabled && !state.mission.raw;
+    expanded = true;
     renderSystem();
     const source = new EventSource("/events");
     source.onmessage = (event) => {
@@ -980,16 +1020,7 @@ async function boot() {
       if (!demoMode) render();
     }), 3000);
   } catch {
-    text("statusTitle", "Hoop");
-    text("contextLabel", "服务未连接 · 点击重试");
-    $("statusButton").onclick = () => {
-      $("statusButton").onclick = () => {
-        expanded = !expanded;
-        panel();
-        render();
-      };
-      void boot();
-    };
+    text("setupHint", "服务未连接 · 请先启动 Hoop");
   }
 }
 
