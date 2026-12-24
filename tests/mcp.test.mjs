@@ -10,13 +10,19 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 test("stdio MCP server initializes, lists tools, and checks a direction", async (t) => {
   const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-mcp-"));
-  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
   const child = spawn(process.execPath, [path.join(repoRoot, "bin", "hoop.mjs"), "mcp"], {
     cwd: projectDir,
     env: { ...process.env, HOOP_PROJECT_DIR: projectDir },
     stdio: ["pipe", "pipe", "pipe"]
   });
-  t.after(() => child.kill());
+  t.after(async () => {
+    if (child.exitCode === null) {
+      const closed = new Promise((resolve) => child.once("close", resolve));
+      child.kill();
+      await closed;
+    }
+    fs.rmSync(projectDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
 
   const output = [];
   let buffer = "";

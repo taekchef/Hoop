@@ -15,7 +15,7 @@ import {
   setStance,
   verifyAnalyzer
 } from "./core/service.mjs";
-import { clearCompanion, writeCompanion } from "./core/companion.mjs";
+import { clearCompanion, getCompanion, writeCompanion } from "./core/companion.mjs";
 import { listStates, loadState, resolveProjectDir } from "./core/storage.mjs";
 import { doctor, install, uninstall } from "./integrations/install.mjs";
 import { createCodexObserver, discoverCodexProjects } from "./integrations/codex-observer.mjs";
@@ -282,27 +282,93 @@ export function createHoopServer(options = {}) {
     }
   });
 
-  server.on("close", () => {
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
     observer.close();
     events.off("state", onState);
     clearInterval(statePoll);
     for (const client of clients) client.end();
     clients.clear();
-  });
+  };
 
-  return { server, projectDir, getProjectDir: () => projectDir };
+  server.on("close", dispose);
+
+  return { server, projectDir, getProjectDir: () => projectDir, dispose };
+}
+
+function listenOn(server, port, host) {
+  return new Promise((resolve, reject) => {
+    const onError = (error) => {
+      server.off("listening", onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      server.off("error", onError);
+      resolve();
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(port, host);
+  });
 }
 
 export async function startServer(options = {}) {
-  const { server, projectDir, getProjectDir } = createHoopServer(options);
-  const port = Number(options.port ?? process.env.HOOP_PORT ?? 4317);
+  const { server, projectDir, getProjectDir, dispose } = createHoopServer(options);
+  const hasExplicitPort = options.port !== undefined || (process.env.HOOP_PORT !== undefined && process.env.HOOP_PORT !== "");
+  const requestedPort = Number(options.port ?? process.env.HOOP_PORT ?? 4317);
+  if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535) {
+    dispose();
+    throw new Error(`Invalid port: ${options.port ?? process.env.HOOP_PORT}. Pass an integer between 0 and 65535.`);
+  }
+  const allowFallback = options.allowFallback ?? !hasExplicitPort;
   const host = options.host || "127.0.0.1";
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(port, host, resolve);
-  });
+  let fallbackFromPort = null;
+
+  try {
+    await listenOn(server, requestedPort, host);
+  } catch (error) {
+    if (error?.code === "EADDRINUSE" && allowFallback) {
+      const existing = getCompanion(projectDir);
+      if (existing?.url) {
+        try {
+          const parsed = new URL(existing.url);
+          dispose();
+          return {
+            server: null,
+            projectDir,
+            host: parsed.hostname || host,
+            port: Number(parsed.port) || requestedPort,
+            url: existing.url,
+            reused: true,
+            fallbackFromPort: null
+          };
+        } catch {
+          // Malformed companion URL; fall through to ephemeral port.
+        }
+      }
+      fallbackFromPort = requestedPort;
+      try {
+        await listenOn(server, 0, host);
+      } catch (fallbackError) {
+        dispose();
+        throw fallbackError;
+      }
+    } else {
+      dispose();
+      if (error?.code === "EADDRINUSE") {
+        const conflict = new Error(`Port ${requestedPort} is already in use on ${host}. Stop the conflicting process, pass a different --port, or omit --port to pick an available port automatically.`);
+        conflict.code = "EADDRINUSE";
+        conflict.cause = error;
+        throw conflict;
+      }
+      throw error;
+    }
+  }
+
   const address = server.address();
-  const actualPort = typeof address === "object" && address ? address.port : port;
+  const actualPort = typeof address === "object" && address ? address.port : requestedPort;
   const url = `http://${host}:${actualPort}`;
   writeCompanion(projectDir, { url, surface: options.surface || "overlay" });
   const heartbeat = setInterval(() => writeCompanion(getProjectDir(), { url, surface: options.surface || "overlay" }), 5_000);
@@ -311,5 +377,5 @@ export async function startServer(options = {}) {
     clearInterval(heartbeat);
     clearCompanion(getProjectDir());
   });
-  return { server, projectDir, host, port: actualPort, url };
+  return { server, projectDir, host, port: actualPort, url, reused: false, fallbackFromPort };
 }

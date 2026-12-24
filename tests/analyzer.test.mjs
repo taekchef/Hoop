@@ -123,3 +123,18 @@ test("configured model drives the real direction state", async (t) => {
   assert.equal(state.pendingDecision.humanDirection, "Keep excerpts beside normal notes.");
   assert.equal(state.pendingDecision.agentDirection, "Build a separate excerpt area.");
 });
+
+test("saveAnalyzerConfig rejects storing an API key on non-macOS platforms", { skip: process.platform === "darwin" }, async (t) => {
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-apikey-"));
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+
+  await assert.rejects(
+    saveAnalyzerConfig(projectDir, {
+      mode: "model",
+      endpoint: "https://api.deepseek.com",
+      model: "deepseek-chat",
+      apiKey: "sk-test-non-macos-key"
+    }),
+    /HOOP_ANALYZER_API_KEY/
+  );
+});

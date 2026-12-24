@@ -56,7 +56,7 @@ function hasHoopHook(settings, host) {
     (groups || []).some((group) =>
       (group.hooks || []).some((hook) => {
         const command = String(hook.command || "");
-        return command.includes("hoop.mjs hook --host ") && (!host || command.includes(`--host ${host}`));
+        return /hoop\.mjs(?:['"])?\s+hook\s+--host\b/.test(command) && (!host || command.includes(`--host ${host}`));
       })
     )
   );

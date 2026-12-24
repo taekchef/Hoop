@@ -90,13 +90,17 @@ test("MCP fork appears in Mini Hoop and the visual decision returns to the waiti
 
   const mcp = createMcpClient(projectDir);
   t.after(async () => {
-    mcp.child.kill();
+    if (mcp.child.exitCode === null) {
+      const closed = new Promise((resolve) => mcp.child.once("close", resolve));
+      mcp.child.kill();
+      await closed;
+    }
     await reader.cancel().catch(() => {});
     started.server.closeAllConnections?.();
     if (started.server.listening) {
       await new Promise((resolve) => started.server.close(resolve));
     }
-    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(projectDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   mcp.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "bridge-test", version: "1" } } });
   await mcp.waitFor(1);

@@ -9,6 +9,21 @@ import { cleanText, redactSecrets } from "../core/utils.mjs";
 import { loadAnalyzerSettings } from "../core/analyzer.mjs";
 
 const contextPrefix = /^(?:# AGENTS\.md instructions|<environment_context>|<recommended_plugins>|<permissions instructions>|<turn_aborted>)/;
+const realpathSync = fs.realpathSync.native || fs.realpathSync;
+
+export function normalizePathKey(target, platform = process.platform) {
+  const pathImpl = platform === "win32" ? path.win32 : path.posix;
+  const resolved = pathImpl.resolve(target);
+  return platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+export function isWithinDir(file, dir, platform = process.platform) {
+  const pathImpl = platform === "win32" ? path.win32 : path.posix;
+  const resolvedDir = normalizePathKey(dir, platform);
+  const resolvedFile = normalizePathKey(file, platform);
+  const prefix = resolvedDir.endsWith(pathImpl.sep) ? resolvedDir : `${resolvedDir}${pathImpl.sep}`;
+  return resolvedFile.startsWith(prefix);
+}
 
 // Only public messages are observed. Reasoning, tool arguments and tool output never enter Hoop.
 export function codexEvent(record, id) {
@@ -61,7 +76,8 @@ export async function discoverCodexProjects(sessionsRoot = sessionsDirectory()) 
     if (!meta || !["cli", "vscode"].includes(meta.source) || !path.isAbsolute(meta.cwd || "")) continue;
     try {
       const root = await fs.promises.realpath(meta.cwd);
-      if (!projects.has(root) && (await fs.promises.stat(root)).isDirectory()) projects.set(root, { name: path.basename(root), path: root });
+      const key = normalizePathKey(root);
+      if (!projects.has(key) && (await fs.promises.stat(root)).isDirectory()) projects.set(key, { name: path.basename(root), path: root });
     } catch (e) { if (!["ENOENT", "ENOTDIR", "EACCES"].includes(e.code)) throw e; }
   }
   return [...projects.values()].slice(0, 20);
@@ -127,8 +143,8 @@ export function ingestCodexEvents(projectDir, sessionId, batch) {
 }
 
 export function createCodexObserver(projectDir, options = {}) {
-  const canonicalProject = fs.realpathSync(projectDir);
-  const sessionsRoot = options.sessionsRoot || sessionsDirectory();
+  const canonicalProject = normalizePathKey(realpathSync(projectDir));
+  const sessionsRoot = path.resolve(options.sessionsRoot || sessionsDirectory());
   const configFile = path.join(projectDir, ".hoop", "observer.json");
   let enabled = false;
   if (!options.startPaused) {
@@ -154,15 +170,15 @@ export function createCodexObserver(projectDir, options = {}) {
     // Recently created tasks plus known older tasks, including after restarting Hoop.
     for (const state of listStates(projectDir)) {
       const file = state.observation.file;
-      if (file && file.startsWith(path.resolve(sessionsRoot) + path.sep) && fs.existsSync(file)) candidates.push(file);
+      if (file && isWithinDir(file, sessionsRoot) && fs.existsSync(file)) candidates.push(file);
     }
     for (const file of new Set(candidates)) {
       if (inspected.has(file)) continue;
       const meta = await metadata(file);
       if (meta) inspected.add(file);
-      if (!meta || !["cli", "vscode"].includes(meta.source) || !meta.id) continue;
+      if (!meta || !["cli", "vscode"].includes(meta.source) || !meta.id || !meta.cwd) continue;
       let root;
-      try { root = await fs.promises.realpath(meta.cwd || "/"); } catch { continue; }
+      try { root = normalizePathKey(await fs.promises.realpath(meta.cwd)); } catch { continue; }
       if (root !== canonicalProject) continue;
       files.set(file, meta.id);
     }
@@ -225,7 +241,7 @@ export function createCodexObserver(projectDir, options = {}) {
         watcher = fs.watch(sessionsRoot, { recursive: true }, (_event, filename) => {
           if (!enabled || stopped || !filename) return;
           const file = path.resolve(sessionsRoot, String(filename));
-          if (file.startsWith(path.resolve(sessionsRoot) + path.sep) && file.endsWith(".jsonl") && fs.existsSync(file)) {
+          if (isWithinDir(file, sessionsRoot) && file.endsWith(".jsonl") && fs.existsSync(file)) {
             changedFiles.add(file); scannedAt = 0;
           }
         });
@@ -252,8 +268,9 @@ export function createCodexObserver(projectDir, options = {}) {
   }
 
   const timer = setInterval(() => void scan(), 1000);
+  const projectKey = normalizePathKey(projectDir);
   const onState = (state) => {
-    if (state.project.root === projectDir && state.muted) analyses.get(state.session.id)?.controller.abort();
+    if (normalizePathKey(state.project.root) === projectKey && state.muted) analyses.get(state.session.id)?.controller.abort();
   };
   events.on("state", onState);
   timer.unref?.();

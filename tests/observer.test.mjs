@@ -4,13 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import test from "node:test";
-import { codexEvent, readCodexEvents, ingestCodexEvents, createCodexObserver } from "../src/integrations/codex-observer.mjs";
+import { codexEvent, readCodexEvents, ingestCodexEvents, createCodexObserver, normalizePathKey, isWithinDir } from "../src/integrations/codex-observer.mjs";
 import { getState, checkDirection, configureAnalyzer, decide, setIntent, setMuted } from "../src/core/service.mjs";
 
 const message = (role, text) => ({ type: "response_item", timestamp: new Date().toISOString(), payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
 function workspace(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-observer-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return root;
 }
 async function eventually(predicate) {
@@ -213,4 +213,28 @@ test("observer coalesces process replies, checks completion, and resumes known o
   fs.writeFileSync(olderFile, JSON.stringify({ type: "session_meta", payload: { id: "older", cwd: root, source: "vscode" } }) + "\n" + JSON.stringify(message("user", "继续修复旧任务。")) + "\n");
   await eventually(() => getState(root, "older").mission.raw);
   assert.equal(resumed.status().sessions, 2, "an active older task must be discovered without restarting");
+});
+
+test("createCodexObserver handles a non-existent sessionsRoot without throwing", async (t) => {
+  const root = workspace(t);
+  const missingSessions = path.join(root, "does-not-exist", "sessions");
+  const observer = createCodexObserver(root, { sessionsRoot: missingSessions });
+  t.after(() => observer.close());
+  observer.setEnabled(true);
+  await observer.scan();
+  const status = observer.status();
+  assert.equal(status.available, false);
+  assert.equal(status.sessions, 0);
+  assert.equal(status.error, "");
+});
+
+test("normalizePathKey and isWithinDir handle Windows and POSIX paths consistently", () => {
+  assert.equal(
+    normalizePathKey("C:\\Users\\RunnerAdmin\\AppData\\Local\\Temp\\hoop", "win32"),
+    normalizePathKey("c:/users/runneradmin/appdata/local/temp/hoop", "win32")
+  );
+  assert.equal(isWithinDir("C:\\Users\\foo\\2026\\rollout.jsonl", "c:\\users\\foo", "win32"), true);
+  assert.equal(isWithinDir("C:\\Users\\foobar\\rollout.jsonl", "C:\\Users\\foo", "win32"), false);
+  assert.equal(isWithinDir("/tmp/sessions/2026/rollout.jsonl", "/tmp/sessions", "linux"), true);
+  assert.equal(isWithinDir("/tmp/sessions-other/rollout.jsonl", "/tmp/sessions", "linux"), false);
 });

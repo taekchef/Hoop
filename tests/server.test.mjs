@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createHoopServer } from "../src/server.mjs";
+import { createHoopServer, startServer } from "../src/server.mjs";
+import { getCompanion, writeCompanion } from "../src/core/companion.mjs";
 import { checkDirection, getState, setIntent } from "../src/core/service.mjs";
 
 test("companion keeps the selected task and rejects stale or cross-site decisions", async (t) => {
@@ -12,7 +14,11 @@ test("companion keeps the selected task and rejects stale or cross-site decision
   fs.writeFileSync(path.join(root, ".hoop", "observer.json"), JSON.stringify({ enabled: true }));
   const { server } = createHoopServer({ projectDir: root, needsSelection: true });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  t.after(() => { server.closeAllConnections(); server.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => {
+    server.closeAllConnections();
+    if (server.listening) await new Promise((r) => server.close(r));
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
   const base = "http://127.0.0.1:" + server.address().port;
   const post = (route, body) => fetch(base + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const html = await fetch(base).then((r) => r.text());
@@ -61,4 +67,92 @@ test("companion keeps the selected task and rejects stale or cross-site decision
   assert.equal((await fetch(base + "/api/state").then((r) => r.json())).session.id, "a");
   assert.equal((await post("/api/mute", { session_id: "missing", muted: true })).status, 400);
   assert.equal((await fetch(base + "/api/observer", { method: "POST", headers: { "content-type": "application/json", "x-hoop-project": encodeURIComponent("/another-project") }, body: JSON.stringify({ enabled: true }) })).status, 409);
+});
+
+async function occupyPort(port, host = "127.0.0.1") {
+  const blocker = net.createServer();
+  await new Promise((resolve, reject) => {
+    blocker.once("error", reject);
+    blocker.listen(port, host, resolve);
+  });
+  return {
+    port: blocker.address().port,
+    close: () => new Promise((resolve) => blocker.close(resolve))
+  };
+}
+
+test("startServer rejects with actionable EADDRINUSE when explicit port is occupied", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-explicit-port-"));
+  const blocker = await occupyPort(0);
+  t.after(async () => {
+    await blocker.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  await assert.rejects(
+    startServer({ projectDir: root, port: blocker.port, host: "127.0.0.1" }),
+    (error) => {
+      assert.equal(error.code, "EADDRINUSE");
+      assert.match(error.message, new RegExp(`Port ${blocker.port} is already in use`));
+      return true;
+    }
+  );
+});
+
+test("startServer falls back to ephemeral port when default port 4317 is busy", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-fallback-port-"));
+  const previousPort = process.env.HOOP_PORT;
+  delete process.env.HOOP_PORT;
+  let blocker = null;
+  try {
+    blocker = await occupyPort(4317);
+  } catch (error) {
+    if (error?.code !== "EADDRINUSE") throw error;
+  }
+
+  let started = null;
+  t.after(async () => {
+    if (previousPort !== undefined) process.env.HOOP_PORT = previousPort;
+    if (started?.server?.listening) {
+      started.server.closeAllConnections?.();
+      await new Promise((resolve) => started.server.close(resolve));
+    }
+    if (blocker) await blocker.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  started = await startServer({ projectDir: root, host: "127.0.0.1", surface: "overlay" });
+  assert.equal(started.reused, false);
+  assert.equal(started.fallbackFromPort, 4317);
+  assert.notEqual(started.port, 4317);
+  assert.equal(started.url, `http://127.0.0.1:${started.port}`);
+  assert.equal(getCompanion(root)?.url, started.url);
+  const response = await fetch(`${started.url}/api/state`);
+  assert.equal(response.status, 200);
+});
+
+test("startServer reuses active companion URL for the same project when default port 4317 is busy", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoop-reuse-companion-"));
+  const previousPort = process.env.HOOP_PORT;
+  delete process.env.HOOP_PORT;
+  let blocker = null;
+  try {
+    blocker = await occupyPort(4317);
+  } catch (error) {
+    if (error?.code !== "EADDRINUSE") throw error;
+  }
+
+  t.after(async () => {
+    if (previousPort !== undefined) process.env.HOOP_PORT = previousPort;
+    if (blocker) await blocker.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  const existingUrl = "http://127.0.0.1:4317";
+  writeCompanion(root, { url: existingUrl, surface: "overlay" });
+
+  const started = await startServer({ projectDir: root, host: "127.0.0.1", surface: "overlay" });
+  assert.equal(started.reused, true);
+  assert.equal(started.server, null);
+  assert.equal(started.url, existingUrl);
 });
