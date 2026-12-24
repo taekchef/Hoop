@@ -1,5 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" rx="28" fill="#b04a30"/>
-  <circle cx="64" cy="64" r="36" stroke="#fff7e6" stroke-width="6" stroke-linecap="round" pathLength="360" stroke-dasharray="300 60" transform="rotate(-58 64 64)"/>
-  <circle cx="64" cy="64" r="22" stroke="#fff7e6" stroke-width="7" stroke-linecap="round" pathLength="360" stroke-dasharray="300 60" transform="rotate(-58 64 64)"/>
+  <defs>
+    <linearGradient id="hoopOuter" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c084fc"/>
+      <stop offset="55%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="hoopInner" x1="28" y1="96" x2="100" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="#0b0e18"/>
+  <circle cx="64" cy="64" r="38" stroke="url(#hoopOuter)" stroke-width="7" stroke-linecap="round" pathLength="360" stroke-dasharray="288 72" transform="rotate(-62 64 64)"/>
+  <circle cx="64" cy="64" r="24" stroke="url(#hoopInner)" stroke-width="6.5" stroke-linecap="round" pathLength="360" stroke-dasharray="272 88" transform="rotate(-54 64 64)"/>
 </svg>
