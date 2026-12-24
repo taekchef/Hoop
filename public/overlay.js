@@ -1,4 +1,4 @@
-import { companionStatus } from "./status.js";
+import { advanceDemoToFork, companionStatus, createDemoState, DEMO_SAMPLE, exitDemoState, resolveDemoDecision, startDemoState, startObserverState } from "./status.js";
 
 const $ = (id) => document.getElementById(id);
 const panels = [...document.querySelectorAll(".panel")];
@@ -9,6 +9,9 @@ let connected = false;
 let expanded = false;
 let activePanel = "";
 let busy = false;
+let setupBusy = false;
+let demo = createDemoState();
+let demoTimer;
 let toastTimer;
 let lastAttention = "";
 let lastNativeHeight = 0;
@@ -20,6 +23,25 @@ const panelHistory = [];
 const changingSessions = new Set();
 const hostName = (host) => ({ codex: "Codex", claude: "Claude Code" }[host] || "编程助手");
 const text = (id, value) => { $(id).textContent = value || ""; };
+function clearDemoTimer() { clearTimeout(demoTimer); demoTimer = undefined; }
+function exitDemo() { clearDemoTimer(); demo = exitDemoState(); }
+function startDemo(origin = "setup") {
+  clearDemoTimer();
+  text("setupStatus", "");
+  demo = startDemoState(origin);
+  activePanel = "";
+  panels.forEach((p) => { p.hidden = true; });
+  $("settingsButton").setAttribute("aria-expanded", "false");
+  expanded = true;
+  render();
+  demoTimer = setTimeout(() => {
+    demo = advanceDemoToFork(demo);
+    if (demo.active && demo.phase === "fork") {
+      $("decisionEvidence").open = true;
+      render();
+    }
+  }, 180);
+}
 
 async function api(url, body) {
   const response = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", ...(system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}) }, body: JSON.stringify(body) });
@@ -44,6 +66,7 @@ function sizeNative() {
   }
 }
 function panel(name = "", remember = true) {
+  if (name && demo.active) exitDemo();
   if (name && name !== activePanel && remember) panelHistory.push(activePanel);
   if (!name && remember) panelHistory.length = 0;
   activePanel = name;
@@ -61,7 +84,63 @@ function relativeTime(value) {
   if (minutes < 60) return minutes + " 分钟前更新";
   return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
+function renderDemo() {
+  const phase = demo.phase;
+  const label = phase === "fork" ? "示例提醒 · 有一处方向差异" : phase === "resolved" ? "示例提醒 · 已处理" : "示例提醒 · 等待新回复";
+  const returnLabel = demo.origin === "setup" ? "返回设置" : "返回观察";
+  $("directionRing").dataset.state = phase;
+  $("companion").dataset.state = phase;
+  $("statusButton").title = `${DEMO_SAMPLE.title} · ${label}`;
+  window.webkit?.messageHandlers?.status?.postMessage({ title: "示例提醒", attention: false, observing: Boolean(system?.observer?.enabled) });
+  text("statusTitle", DEMO_SAMPLE.title);
+  text("contextLabel", label);
+  $("statusButton").setAttribute("aria-expanded", String(expanded));
+  $("mainView").hidden = Boolean(activePanel) || !expanded;
+  $("setupView").hidden = true;
+  $("taskView").hidden = false;
+  text("taskHost", `${DEMO_SAMPLE.title} · ${DEMO_SAMPLE.hostLabel}`);
+  $("demoBadge").hidden = false;
+  $("sessionsButton").hidden = true;
+  $("tryDemoIdle").hidden = true;
+  $("connectModel").hidden = true;
+  $("retryCheck").hidden = true;
+  $("resumeTask").hidden = true;
+  $("quickPause").hidden = true;
+  $("lastSeen").hidden = true;
+  const isAligned = phase === "aligned";
+  const isFork = phase === "fork";
+  const isResolved = phase === "resolved";
+  $("exitDemo").hidden = isResolved;
+  text("exitDemo", returnLabel);
+  $("taskStatus").hidden = !isAligned;
+  $("statusDetail").hidden = !isAligned;
+  if (isAligned) {
+    text("taskStatus", "正在对照方向…");
+    text("statusDetail", "本地示例，不会读取或修改你的 Codex 任务。");
+  }
+  $("directionCard").hidden = !isFork;
+  if (isFork) {
+    text("humanDirection", DEMO_SAMPLE.humanDirection);
+    text("agentDirection", DEMO_SAMPLE.agentDirection);
+    text("difference", DEMO_SAMPLE.difference);
+  }
+  $("receipt").hidden = !isResolved;
+  if (isResolved && demo.receipt) {
+    text("receiptTitle", demo.receipt.title);
+    text("receiptDetail", demo.receipt.detail);
+    $("receiptGuidance").hidden = false;
+    text("confirmedGuidance", demo.receipt.guidance);
+    $("copyAgain").hidden = false;
+    $("returnFromDemo").hidden = false;
+    text("returnFromDemo", returnLabel);
+  } else {
+    $("returnFromDemo").hidden = true;
+  }
+  document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = false; });
+  sizeNative();
+}
 function render() {
+  if (demo.active) { renderDemo(); return; }
   if (!state || !system) return;
   const observing = system.observer.enabled;
   const hasTask = Boolean(state.mission.raw);
@@ -70,6 +149,8 @@ function render() {
   const status = companionStatus(state, system, config, connected);
   const attention = ["fork", "drift"].includes(status.ring);
   const modeled = config?.mode === "model" && config?.hasApiKey;
+  const presetModel = !config?.model || (config.endpoint === "https://api.deepseek.com" && config.model === "deepseek-v4-flash");
+  const startState = startObserverState(system, config, { inlineKey: $("inlineApiKey").value, busy: setupBusy });
   const taskName = state.session.title || state.mission.summary;
   $("directionRing").dataset.state = status.ring;
   $("companion").dataset.state = status.ring;
@@ -79,14 +160,26 @@ function render() {
   $("setupView").hidden = observing || hasTask;
   $("taskView").hidden = !observing && !hasTask;
   text("setupProject", system.project.needsSelection ? "选择项目" : system.project.name);
-  text("setupModelSummary", modeled ? config.model : "连接模型");
-  text("startObserver", !system.observer.available ? "请先在 Codex 中开始一个任务" : system.project.needsSelection ? "选择工作项目" : modeled ? "开始观察此项目" : "连接模型并开始");
+  text("setupModelSummary", presetModel ? "DeepSeek Flash" : config.model);
+  $("inlineKeyField").hidden = !presetModel;
+  $("inlineApiKey").placeholder = modeled ? "已保存密钥；留空直接使用，或输入新密钥覆盖" : "输入 DeepSeek API 密钥（可选，开始观察时验证）";
+  $("startObserver").disabled = startState.disabled;
+  text("startObserver", startState.label);
+  $("startObserverHint").hidden = !startState.hint;
+  text("startObserverHint", startState.hint);
+  $("demoBadge").hidden = true;
+  $("sessionsButton").hidden = false;
+  $("returnFromDemo").hidden = true;
+  $("exitDemo").hidden = true;
+  $("quickPause").hidden = false;
+  $("lastSeen").hidden = false;
   text("taskHost", system.project.name + " · " + hostName(state.session.host));
   text("sessionsButton", system.selection?.pending ? "观察任务 · " + system.selection.pending + " 条提醒" : "观察任务");
   text("statusDetail", status.detail);
   text("taskStatus", status.title);
   $("taskStatus").hidden = attention || Boolean(status.receipt);
   $("statusDetail").hidden = attention || Boolean(status.receipt);
+  $("tryDemoIdle").hidden = attention || Boolean(status.receipt) || Boolean(state.muted) || (hasTask && !["dormant", "aligned"].includes(status.ring));
   $("connectModel").hidden = !observing || modeled || attention;
   $("retryCheck").hidden = !observing || state.muted || !modeled || !independent || status.ring !== "unknown" || !state.observation.evidence.some((e) => e.role === "assistant");
   $("resumeTask").hidden = !observing || !state.muted;
@@ -123,8 +216,6 @@ function renderSystem() {
   text("projectSummary", system.project.needsSelection ? "选择项目" : system.project.name);
   $("observerToggle").checked = system.observer.enabled;
   text("observerSummary", system.observer.error || (system.observer.enabled ? "当前项目 · 已发现 " + system.observer.sessions + " 项任务" : "已暂停"));
-  $("startObserver").disabled = !system.observer.available;
-  if (!system.observer.available) text("startObserver", "未找到本机 Codex 任务目录");
   text("analyzerSummary", config?.mode === "model" ? config.model + (config.hasApiKey ? "" : " · 缺少密钥") : "尚未连接");
   text("usageSummary", system.usage?.available === false ? "用量统计不可用" : `今日检查 ${system.usage?.requests || 0} 次`);
   renderUsage();
@@ -184,7 +275,30 @@ async function toggleObserver(enabled) {
   try { system.observer = await api("/api/observer", { enabled }); expanded = enabled && !state.mission.raw; renderSystem(); panel(); }
   catch (e) { $("observerToggle").checked = system.observer.enabled; toast(e.message); }
 }
+async function handleDemoDecision(action) {
+  if (!demo.active) return;
+  if (action === "ignore") {
+    clearDemoTimer();
+    demo = resolveDemoDecision(demo, "ignore");
+    render();
+    return;
+  }
+  const guidance = action === "compare" ? DEMO_SAMPLE.guidance.compare : DEMO_SAMPLE.guidance.stay;
+  let copied = false;
+  try {
+    if (window.webkit?.messageHandlers?.clipboard) {
+      await window.webkit.messageHandlers.clipboard.postMessage(guidance);
+      copied = true;
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(guidance);
+      copied = true;
+    }
+  } catch {}
+  demo = resolveDemoDecision(demo, action, copied);
+  render();
+}
 function prepareDecision(action) {
+  if (demo.active) { void handleDemoDecision(action); return; }
   if (busy || !state.pendingDecision) return;
   void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
 }
@@ -247,7 +361,46 @@ window.hoopChooseProject = (path) => void chooseProject(path);
 $("nativePicker").onclick = () => window.webkit.messageHandlers.projectPicker.postMessage({});
 $("quitNative").hidden = !window.webkit?.messageHandlers?.quit;
 $("quitNative").onclick = () => window.webkit.messageHandlers.quit.postMessage({});
-$("startObserver").onclick = () => system.project.needsSelection ? void openProject() : config?.mode === "model" && config.hasApiKey ? void toggleObserver(true) : void openModel(true);
+async function startFromSetup() {
+  if (!system?.observer?.available || setupBusy || busy) return;
+  if (system.project.needsSelection) { await openProject(); return; }
+  const inlineKey = $("inlineApiKey").value.trim();
+  const modeled = config?.mode === "model" && config?.hasApiKey;
+  if (inlineKey) {
+    setupBusy = true;
+    text("setupStatus", "正在验证连接…");
+    $("inlineApiKey").disabled = true;
+    render();
+    try {
+      const input = { mode: "model", endpoint: "https://api.deepseek.com", model: "deepseek-v4-flash", apiKey: inlineKey };
+      await api("/api/analyzer/test", input);
+      config = await api("/api/analyzer", input);
+      $("inlineApiKey").value = "";
+      text("setupStatus", "");
+      await toggleObserver(true);
+      await loadSystem();
+      renderSystem();
+      toast("已开始观察，回到 Codex 照常工作。");
+    } catch (e) {
+      text("setupStatus", e.message);
+    } finally {
+      setupBusy = false;
+      $("inlineApiKey").disabled = false;
+      render();
+    }
+    return;
+  }
+  if (modeled) { await toggleObserver(true); return; }
+  text("setupStatus", "请先输入 DeepSeek API 密钥，或点击上方“检查模型”配置其他接口。");
+  $("inlineApiKey").focus();
+  sizeNative();
+}
+$("startObserver").onclick = () => void startFromSetup();
+$("inlineApiKey").oninput = () => { text("setupStatus", ""); render(); };
+$("inlineApiKey").onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); void startFromSetup(); } };
+$("tryDemoSetup").onclick = () => startDemo("setup");
+$("tryDemoIdle").onclick = () => startDemo("task");
+$("returnFromDemo").onclick = $("exitDemo").onclick = () => { exitDemo(); render(); };
 $("observerToggle").onchange = (event) => void toggleObserver(event.target.checked);
 $("analyzerEntry").onclick = $("connectModel").onclick = () => void openModel();
 $("setupModel").onclick = () => void openModel();
@@ -273,7 +426,7 @@ function renderUsage() {
   text("usageDetails", `${usage.completed || 0} 次完成 · ${usage.failed || 0} 次未完成。已报告用量：输入 ${(usage.inputTokens || 0).toLocaleString()} / 输出 ${(usage.outputTokens || 0).toLocaleString()} 词元${usage.unreported ? `；${usage.unreported} 次未返回用量` : ""}。`);
 }
 document.querySelectorAll("[data-decision]").forEach((b) => { b.onclick = () => prepareDecision(b.dataset.decision); });
-$("copyAgain").onclick = () => void copyGuidance(state.lastDecision.guidance);
+$("copyAgain").onclick = () => void copyGuidance(demo.active && demo.receipt?.guidance ? demo.receipt.guidance : state.lastDecision.guidance);
 function renderSessions() {
   text("sessionsScope", system.project.name + (system.observer.enabled ? " · 新任务自动加入；关闭某项后停止读取和检查。" : " · 项目观察已暂停；开启后按下方开关继续。"));
   text("followState", system.selection?.automatic ? "已开启" : "开启");
@@ -327,7 +480,7 @@ $("sessionSearch").oninput = renderSessions;
 $("followTasks").onclick = () => void selectSession("");
 document.addEventListener("keydown", (event) => {
   if (busy && activePanel === "analyzerPanel" && event.key === "Escape") { event.preventDefault(); return; }
-  if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); }
+  if (event.key === "Escape") { if (activePanel) backPanel(); else if (demo.active) exitDemo(); else { expanded = false; panel(); } render(); }
 });
 document.addEventListener("toggle", sizeNative, true);
 window.addEventListener("resize", sizeNative);
@@ -337,7 +490,7 @@ async function boot() {
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
     connected = true; expanded = !system.observer.enabled && !state.mission.raw; renderSystem();
     const source = new EventSource("/events");
-    source.onmessage = (event) => { try { const next = JSON.parse(event.data); if (changingProject || next.project.root !== system.project.path) return; state = next; connected = true; render(); } catch {} };
+    source.onmessage = (event) => { try { const next = JSON.parse(event.data); if (changingProject || next.project.root !== system.project.path) return; if (demo.active && next.pendingDecision && !next.muted) exitDemo(); state = next; connected = true; render(); } catch {} };
     source.onerror = () => { connected = false; render(); };
     setInterval(() => void loadSystem().catch(() => { connected = false; render(); }), 3000);
   } catch (e) { text("statusTitle", "Hoop 服务未连接"); text("contextLabel", "点击重试连接"); $("statusButton").onclick = () => { $("statusButton").onclick = () => { expanded = !expanded; panel(); render(); }; void boot(); }; }

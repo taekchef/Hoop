@@ -35,29 +35,57 @@
       <section id="setupView" hidden>
         <h1>连接 Codex</h1>
         <p class="intro">选择项目，连接一个用于检查的模型。</p>
-        <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
-        <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
+        <div class="demo-callout">
+          <div class="demo-callout-copy">
+            <span class="demo-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-dasharray="42 14" stroke-linecap="round" stroke-width="1.6" />
+                <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-dasharray="22 10" stroke-linecap="round" stroke-width="1.4" opacity=".82" />
+              </svg>
+            </span>
+            <p>还没配置密钥？先看一次真实的方向提醒</p>
+          </div>
+          <button type="button" class="demo-trigger" id="tryDemoSetup">体验一次方向提醒</button>
+        </div>
+        <div class="quickstart">
+          <div class="setup-row"><span>工作项目</span><button type="button" id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
+          <div class="setup-step">
+            <div class="setup-row setup-row-inline"><span>检查模型</span><button type="button" id="setupModel"><strong id="setupModelSummary">DeepSeek Flash</strong><span aria-hidden="true">›</span></button></div>
+            <div class="inline-key-field" id="inlineKeyField">
+              <label class="sr-only" for="inlineApiKey">DeepSeek API 密钥</label>
+              <input id="inlineApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="输入 DeepSeek API 密钥（可选，开始观察时验证）" />
+            </div>
+          </div>
+        </div>
+        <output id="setupStatus" role="status"></output>
         <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
-        <button class="primary wide" id="startObserver">连接模型并开始</button>
+        <div class="setup-footer">
+          <button type="button" class="primary wide" id="startObserver">连接模型并开始</button>
+          <p class="start-hint" id="startObserverHint" hidden></p>
+        </div>
       </section>
       <section id="taskView" hidden>
-        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
+        <div class="section-label">
+          <span class="section-title-group"><span id="taskHost">当前任务</span><span class="demo-badge" id="demoBadge" hidden>示例提醒</span></span>
+          <button type="button" class="text-button" id="sessionsButton">观察任务</button>
+        </div>
         <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
         <p class="status-detail" id="statusDetail" role="status"></p>
-        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
-        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
-        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
+        <button type="button" class="text-button demo-idle-link" id="tryDemoIdle" hidden>体验一次方向提醒</button>
+        <button type="button" class="text-button" id="connectModel" hidden>连接检查模型</button>
+        <button type="button" class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
+        <button type="button" class="text-button" id="resumeTask" hidden>继续观察此任务</button>
         <div id="directionCard" class="direction-card" hidden>
           <p class="difference" id="difference"></p>
           <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
             <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
             <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
           </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+          <div class="actions"><button type="button" class="primary" data-decision="stay">保持原方向</button><button type="button" class="secondary" data-decision="compare">先比较两种方案</button></div>
+          <button type="button" class="text-button ignore" data-decision="ignore">这次忽略</button>
         </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
-        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
+        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button type="button" class="text-button" id="copyAgain" hidden>复制纠正内容</button><button type="button" class="secondary wide return-demo" id="returnFromDemo" hidden>返回设置</button></section>
+        <div class="task-footer"><button type="button" class="text-button" id="quickPause">暂停观察</button><button type="button" class="text-button" id="exitDemo" hidden>返回设置</button><span id="lastSeen"></span><button type="button" class="text-button" id="collapseButton">收起</button></div>
       </section>
     </div>
     <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">

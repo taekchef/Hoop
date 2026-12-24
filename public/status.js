@@ -30,3 +30,75 @@ export function companionStatus(state, system, config, connected, now = Date.now
   if (state.status === "aligned" && state.alignment.score != null) return view("aligned", "暂未发现冲突", "暂未发现明确冲突", independent ? "只根据已收到的公开回复判断。" : "根据助手提交的方案检查。");
   return view("dormant", "等待下一次检查", "等待下一次检查", "尚未作出新的方向判断。");
 }
+
+// Single source of truth for the #startObserver button state and label.
+export function startObserverState(system, config, options = {}) {
+  const available = Boolean(system?.observer?.available);
+  if (!available) {
+    return {
+      disabled: true,
+      label: "未找到本机 Codex 任务目录",
+      hint: "在 Codex 中打开任意任务后即可开始观察，或先点击上方体验示例。"
+    };
+  }
+  if (options.busy) {
+    return { disabled: true, label: "正在验证连接…", hint: "" };
+  }
+  if (system?.project?.needsSelection) {
+    return { disabled: false, label: "选择工作项目", hint: "" };
+  }
+  const modeled = config?.mode === "model" && Boolean(config?.hasApiKey);
+  const hasInlineKey = Boolean(String(options.inlineKey || "").trim());
+  if (modeled && !hasInlineKey) {
+    return { disabled: false, label: "开始观察此项目", hint: "" };
+  }
+  return { disabled: false, label: "连接模型并开始", hint: "" };
+}
+
+export const DEMO_SAMPLE = Object.freeze({
+  title: "修复文档搜索",
+  hostLabel: "Codex",
+  difference: "你要求保持布局，Codex 准备重新设计页面。",
+  humanDirection: "只修复搜索问题，不要改页面布局。",
+  agentDirection: "我会重新设计整个页面，再调整搜索功能。",
+  guidance: Object.freeze({
+    stay: "请只修复搜索问题，保持页面布局。不要重新设计整个页面。",
+    compare: "请先比较这两个方案的影响，再由我决定。\n原要求：只修复搜索问题，不要改页面布局。\n当前方案：重新设计整个页面，再调整搜索功能。"
+  })
+});
+
+export function createDemoState() {
+  return { active: false, phase: "idle", origin: "setup", receipt: null };
+}
+
+export function startDemoState(origin = "setup") {
+  return { active: true, phase: "aligned", origin, receipt: null };
+}
+
+export function advanceDemoToFork(demo) {
+  if (!demo?.active || demo.phase !== "aligned") return demo;
+  return { ...demo, phase: "fork" };
+}
+
+export function resolveDemoDecision(demo, action, copied = false) {
+  if (!demo?.active) return demo;
+  if (action === "ignore") return createDemoState();
+  const isCompare = action === "compare";
+  const guidance = isCompare ? DEMO_SAMPLE.guidance.compare : DEMO_SAMPLE.guidance.stay;
+  return {
+    ...demo,
+    phase: "resolved",
+    receipt: {
+      action: isCompare ? "compare" : "stay",
+      title: copied ? "示例纠正内容已复制" : "示例纠正内容已就绪",
+      detail: copied
+        ? "实际使用时，把纠正粘贴回原 Codex 任务。当前为本地示例，未写入 .hoop 文件。"
+        : "实际使用时，复制下方文字并粘贴回原 Codex 任务。当前为本地示例，未写入 .hoop 文件。",
+      guidance
+    }
+  };
+}
+
+export function exitDemoState() {
+  return createDemoState();
+}
