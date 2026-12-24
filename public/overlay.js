@@ -125,7 +125,7 @@ function renderSystem() {
   text("observerSummary", system.observer.error || (system.observer.enabled ? "当前项目 · 已发现 " + system.observer.sessions + " 项任务" : "已暂停"));
   $("startObserver").disabled = !system.observer.available;
   if (!system.observer.available) text("startObserver", "未找到本机 Codex 任务目录");
-  text("analyzerSummary", config?.mode === "model" ? config.model + (config.hasApiKey ? "" : " · 缺少密钥") : "尚未连接");
+  text("analyzerSummary", !config ? "尚未连接" : config.mode === "model" ? config.model + (config.hasApiKey ? "" : " · 缺少密钥") : config.configured ? "宿主协作模式" : "宿主协作（默认）");
   text("usageSummary", system.usage?.available === false ? "用量统计不可用" : `今日检查 ${system.usage?.requests || 0} 次`);
   renderUsage();
   render();
@@ -141,23 +141,75 @@ async function loadSystem() {
   system = next; renderSystem();
   if (activePanel === "sessionsPanel") await loadSessions();
 }
+function getPresets() {
+  return Array.isArray(config?.presets) ? config.presets : [];
+}
+function findPreset(endpoint, model) {
+  if (!endpoint || !model) return null;
+  return getPresets().find((preset) => preset.endpoint === endpoint && preset.model === model) || null;
+}
+function findPresetById(id) {
+  return getPresets().find((preset) => preset.id === id) || null;
+}
+function renderProviderOptions() {
+  const select = $("modelProvider");
+  const options = [
+    { value: "host-assisted", label: "宿主协作（不使用独立模型）" },
+    ...getPresets().map((preset) => ({ value: preset.id, label: preset.label })),
+    { value: "custom", label: "其他兼容接口" }
+  ];
+  select.replaceChildren(...options.map(({ value, label }) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    return option;
+  }));
+}
+function syncProviderFields(provider, { preserveCurrent = false } = {}) {
+  const isHostAssisted = provider === "host-assisted";
+  const preset = findPresetById(provider);
+  $("customModel").hidden = isHostAssisted || Boolean(preset);
+  $("modelKeyFields").hidden = isHostAssisted;
+  $("hostAssistedNote").hidden = !isHostAssisted;
+  $("modelFootnote").hidden = isHostAssisted;
+  $("keyHelp").hidden = isHostAssisted || !preset?.keyHelpUrl;
+  if (preset?.keyHelpUrl) $("keyHelp").href = preset.keyHelpUrl;
+  $("analyzerEndpoint").required = !isHostAssisted;
+  $("analyzerModel").required = !isHostAssisted;
+  $("analyzerEndpoint").disabled = isHostAssisted;
+  $("analyzerModel").disabled = isHostAssisted;
+  $("analyzerKey").disabled = isHostAssisted;
+  if (preset) {
+    $("analyzerEndpoint").value = preset.endpoint;
+    $("analyzerModel").value = preset.model;
+  } else if (!isHostAssisted && !preserveCurrent) {
+    const storedIsPreset = Boolean(findPreset(config?.endpoint, config?.model));
+    $("analyzerEndpoint").value = storedIsPreset ? (config?.defaults?.endpoint || "") : (config?.endpoint || config?.defaults?.endpoint || "");
+    $("analyzerModel").value = storedIsPreset ? (config?.defaults?.model || "") : (config?.model || config?.defaults?.model || "");
+  }
+  text("saveModel", isHostAssisted ? "保存为宿主协作" : modelStartsObserver ? "连接并开始观察" : "连接并保存");
+  text("modelScope", isHostAssisted
+    ? `${system.project.name} · 宿主协作模式不连接独立模型，也不产生模型费用。`
+    : `${system.project.name} · 使用自己的密钥，按实际用量付费。${modelStartsObserver ? "开始后会发送本项目的有限任务摘录。" : "只在已开启观察的项目中检查。"}`);
+}
 async function openModel(start = false) {
   if (system.project.needsSelection) { await openProject(); return; }
   try {
     config = await api("/api/analyzer");
     modelStartsObserver = start;
-    const preset = !config.model || config.endpoint === "https://api.deepseek.com" && config.model === "deepseek-v4-flash";
-    $("modelProvider").value = preset ? "deepseek" : "custom";
-    $("customModel").hidden = preset;
-    $("keyHelp").hidden = !preset;
-    $("analyzerEndpoint").value = preset ? "https://api.deepseek.com" : config.endpoint;
-    $("analyzerModel").value = preset ? "deepseek-v4-flash" : config.model;
+    renderProviderOptions();
+    const matchedPreset = config.mode === "model" ? findPreset(config.endpoint, config.model) : null;
+    const provider = config.mode !== "model" ? "host-assisted" : matchedPreset ? matchedPreset.id : "custom";
+    $("modelProvider").value = provider;
+    if (provider === "custom") {
+      $("analyzerEndpoint").value = config.endpoint || config.defaults?.endpoint || "";
+      $("analyzerModel").value = config.model || config.defaults?.model || "";
+    }
+    syncProviderFields(provider, { preserveCurrent: provider === "custom" });
     $("analyzerKey").value = "";
     $("analyzerKey").placeholder = config.hasApiKey ? "已保存；留空表示不修改" : "填写此接口的密钥";
     text("keyStorage", config.keyStorage === "keychain" ? "密钥保存在这台 Mac 的钥匙串中。" : "本系统通过 HOOP_ANALYZER_API_KEY 环境变量提供密钥。");
     text("analyzerStatus", "");
-    text("saveModel", start ? "连接并开始观察" : "连接并保存");
-    text("modelScope", `${system.project.name} · 使用自己的密钥，按实际用量付费。${start ? "开始后会发送本项目的有限任务摘录。" : "只在已开启观察的项目中检查。"}`);
     panel("analyzerPanel");
   } catch (e) { toast(e.message); }
 }
@@ -207,20 +259,24 @@ async function submitDecision(target) {
   } catch (e) { toast(e.message); }
   finally { busy = false; render(); }
 }
-function modelInput() { return { mode: "model", endpoint: $("analyzerEndpoint").value.trim(), model: $("analyzerModel").value.trim(), apiKey: $("analyzerKey").value.trim() }; }
+function modelInput() {
+  if ($("modelProvider").value === "host-assisted") return { mode: "host-assisted" };
+  return { mode: "model", endpoint: $("analyzerEndpoint").value.trim(), model: $("analyzerModel").value.trim(), apiKey: $("analyzerKey").value.trim() };
+}
 async function saveModel() {
   if (!$("analyzerForm").reportValidity() || busy) return;
   busy = true;
-  const controls = [...$("analyzerPanel").querySelectorAll("button, input, select"), $("settingsButton"), $("statusButton")];
+  const controls = [...$("analyzerPanel").querySelectorAll("button, input, select"), $("settingsButton"), $("statusButton")].filter((control) => !control.disabled);
   controls.forEach((control) => { control.disabled = true; });
-  text("analyzerStatus", "正在验证连接…");
+  const input = modelInput();
+  text("analyzerStatus", input.mode === "host-assisted" ? "正在保存设置…" : "正在验证连接…");
   try {
-    const input = modelInput();
     await api("/api/analyzer/test", input);
     config = await api("/api/analyzer", input); $("analyzerKey").value = "";
-    if (modelStartsObserver) await toggleObserver(true);
+    if (input.mode === "model" && modelStartsObserver) await toggleObserver(true);
     else backPanel();
-    await loadSystem(); renderSystem(); toast(modelStartsObserver ? "已开始观察，回到 Codex 照常工作。" : "模型已连接。");
+    await loadSystem(); renderSystem();
+    toast(input.mode === "host-assisted" ? "已保存为宿主协作模式。" : modelStartsObserver ? "已开始观察，回到 Codex 照常工作。" : "模型已连接。");
   } catch (e) { text("analyzerStatus", e.message); }
   finally { busy = false; controls.forEach((control) => { control.disabled = false; }); }
 }
@@ -252,10 +308,7 @@ $("observerToggle").onchange = (event) => void toggleObserver(event.target.check
 $("analyzerEntry").onclick = $("connectModel").onclick = () => void openModel();
 $("setupModel").onclick = () => void openModel();
 $("modelProvider").onchange = () => {
-  const preset = $("modelProvider").value === "deepseek";
-  $("customModel").hidden = preset; $("keyHelp").hidden = !preset;
-  $("analyzerEndpoint").value = preset ? "https://api.deepseek.com" : "";
-  $("analyzerModel").value = preset ? "deepseek-v4-flash" : "";
+  syncProviderFields($("modelProvider").value);
   $("analyzerKey").value = ""; text("analyzerStatus", ""); sizeNative();
 };
 $("analyzerForm").onsubmit = (event) => { event.preventDefault(); void saveModel(); };

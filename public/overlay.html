@@ -85,14 +85,17 @@
       <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
       <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
       <form id="analyzerForm">
-        <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
+        <label>检查方式<select id="modelProvider"><option value="host-assisted">宿主协作（不使用独立模型）</option><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
+        <p class="field-note" id="hostAssistedNote" hidden>无需 API 密钥。仅在助手主动提交高影响方案时提醒；自动观察 Codex 公开回复仍需连接独立模型。</p>
         <div id="customModel" hidden><label>接口地址<input id="analyzerEndpoint" type="url" required spellcheck="false" /></label><label>模型名称<input id="analyzerModel" required spellcheck="false" /></label></div>
-        <label>API 密钥<input id="analyzerKey" type="password" autocomplete="off" /></label>
-        <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
-        <p class="field-note" id="keyStorage"></p>
+        <div id="modelKeyFields">
+          <label>API 密钥<input id="analyzerKey" type="password" autocomplete="off" /></label>
+          <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
+          <p class="field-note" id="keyStorage"></p>
+        </div>
         <output id="analyzerStatus" role="status"></output>
         <button class="primary wide" id="saveModel" type="submit">连接并保存</button>
-        <p class="setup-footnote">连接测试使用固定示例。</p>
+        <p class="setup-footnote" id="modelFootnote">连接测试使用固定示例。</p>
       </form>
     </section>
     <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
