@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 
 @interface WKWebView (HoopTransparent)
@@ -274,7 +275,17 @@
     NSRect visible = self.window.screen.visibleFrame;
     frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
     frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
-    [self.window setFrame:frame display:YES animate:NO];
+    if (NSEqualRects(self.window.frame, frame)) return;
+    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+      [self.window setFrame:frame display:YES animate:NO];
+    } else {
+      [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.2;
+        context.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        context.allowsImplicitAnimation = YES;
+        [self.window.animator setFrame:frame display:YES];
+      } completionHandler:nil];
+    }
     return;
   }
   if (![message.name isEqualToString:@"projectPicker"]) return;

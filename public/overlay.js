@@ -1,4 +1,5 @@
 import { companionStatus } from "./status.js";
+import { resolveDecisionShortcut } from "./shortcuts.js";
 
 const $ = (id) => document.getElementById(id);
 const panels = [...document.querySelectorAll(".panel")];
@@ -10,6 +11,7 @@ let expanded = false;
 let activePanel = "";
 let busy = false;
 let toastTimer;
+let feedbackTimer;
 let lastAttention = "";
 let lastNativeHeight = 0;
 let previousReceipt;
@@ -20,6 +22,18 @@ const panelHistory = [];
 const changingSessions = new Set();
 const hostName = (host) => ({ codex: "Codex", claude: "Claude Code" }[host] || "编程助手");
 const text = (id, value) => { $(id).textContent = value || ""; };
+const setButtonBusy = (button, isBusy) => {
+  if (isBusy) button.setAttribute("aria-busy", "true");
+  else button.removeAttribute("aria-busy");
+};
+function triggerDecisionFeedback() {
+  const companion = $("companion");
+  delete companion.dataset.feedback;
+  void companion.offsetWidth;
+  companion.dataset.feedback = "confirmed";
+  clearTimeout(feedbackTimer);
+  feedbackTimer = setTimeout(() => { delete companion.dataset.feedback; }, 700);
+}
 
 async function api(url, body) {
   const response = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", ...(system ? { "x-hoop-project": encodeURIComponent(system.project.path) } : {}) }, body: JSON.stringify(body) });
@@ -116,7 +130,7 @@ function render() {
       : ["纠正内容已保存，等待原任务读取", "助手下次读取 Hoop 决定时会收到。尚未确认送达。"];
     text("receiptTitle", copy[0]); text("receiptDetail", copy[1]);
   }
-  document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !connected; });
+  document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !connected; setButtonBusy(b, busy); });
   sizeNative();
 }
 function renderSystem() {
@@ -203,6 +217,7 @@ async function submitDecision(target) {
     const payload = await api("/api/decision", { action: target.action, session_id: target.session, decision_id: target.decision });
     state = payload.state;
     if (target.manual) await copyGuidance(payload.result.guidance);
+    triggerDecisionFeedback();
     expanded = target.action !== "ignore" && state.lastDecision?.delivery !== "received"; panel(); render();
   } catch (e) { toast(e.message); }
   finally { busy = false; render(); }
@@ -213,6 +228,7 @@ async function saveModel() {
   busy = true;
   const controls = [...$("analyzerPanel").querySelectorAll("button, input, select"), $("settingsButton"), $("statusButton")];
   controls.forEach((control) => { control.disabled = true; });
+  setButtonBusy($("saveModel"), true);
   text("analyzerStatus", "正在验证连接…");
   try {
     const input = modelInput();
@@ -222,7 +238,7 @@ async function saveModel() {
     else backPanel();
     await loadSystem(); renderSystem(); toast(modelStartsObserver ? "已开始观察，回到 Codex 照常工作。" : "模型已连接。");
   } catch (e) { text("analyzerStatus", e.message); }
-  finally { busy = false; controls.forEach((control) => { control.disabled = false; }); }
+  finally { busy = false; setButtonBusy($("saveModel"), false); controls.forEach((control) => { control.disabled = false; }); }
 }
 $("statusButton").onclick = () => { expanded = !expanded; panel(); render(); };
 $("collapseButton").onclick = () => { expanded = false; panel(); render(); };
@@ -233,14 +249,14 @@ async function chooseProject(path) {
   if (changingProject) return;
   if (path === system.project.path && !system.project.needsSelection) { backPanel(); return; }
   changingProject = true;
-  $("projectPanel").querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  $("projectPanel").querySelectorAll("button").forEach((b) => { b.disabled = true; setButtonBusy(b, true); });
   try {
     await api("/api/project", { path });
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
     lastAttention = ""; expanded = true; panel(); renderSystem();
     window.webkit?.messageHandlers?.projectSelected?.postMessage(system.project.path);
   } catch (e) { text("projectError", e.message); }
-  finally { changingProject = false; $("projectPanel").querySelectorAll("button").forEach((b) => { b.disabled = false; }); }
+  finally { changingProject = false; $("projectPanel").querySelectorAll("button").forEach((b) => { b.disabled = false; setButtonBusy(b, false); }); }
 }
 $("projectForm").onsubmit = (event) => { event.preventDefault(); void chooseProject($("projectPath").value.trim()); };
 window.hoopChooseProject = (path) => void chooseProject(path);
@@ -263,9 +279,10 @@ $("quickPause").onclick = () => void toggleObserver(!system.observer.enabled);
 $("resumeTask").onclick = async () => { try { state = await api("/api/mute", { session_id: state.session.id, muted: false }); render(); toast("已继续观察此任务。"); } catch (e) { toast(e.message); } };
 $("retryCheck").onclick = async () => {
   $("retryCheck").disabled = true;
+  setButtonBusy($("retryCheck"), true);
   try { const result = await api("/api/retry", { session_id: state.session.id }); state = result.state; render(); }
   catch (e) { toast(e.message); }
-  finally { $("retryCheck").disabled = false; }
+  finally { $("retryCheck").disabled = false; setButtonBusy($("retryCheck"), false); }
 };
 function renderUsage() {
   const usage = system.usage || {};
@@ -327,7 +344,18 @@ $("sessionSearch").oninput = renderSessions;
 $("followTasks").onclick = () => void selectSession("");
 document.addEventListener("keydown", (event) => {
   if (busy && activePanel === "analyzerPanel" && event.key === "Escape") { event.preventDefault(); return; }
-  if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); }
+  if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); return; }
+  const action = resolveDecisionShortcut(event, {
+    busy,
+    connected,
+    activePanel,
+    expanded,
+    pendingDecision: Boolean(state?.pendingDecision) && !$("directionCard").hidden
+  });
+  if (action) {
+    event.preventDefault();
+    prepareDecision(action);
+  }
 });
 document.addEventListener("toggle", sizeNative, true);
 window.addEventListener("resize", sizeNative);

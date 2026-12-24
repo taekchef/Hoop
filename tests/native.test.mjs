@@ -10,4 +10,8 @@ test("native companion keeps system glass and does not steal focus on startup", 
   assert.match(source, /canBecomeKeyWindow/);
   assert.doesNotMatch(source, /activateIgnoringOtherApps|makeKeyAndOrderFront/);
   assert.match(source, /addScriptMessageHandler:self name:@"resize"/);
+  assert.match(source, /accessibilityDisplayShouldReduceMotion/);
+  assert.match(source, /NSAnimationContext runAnimationGroup:/);
+  assert.match(source, /CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut/);
+  assert.match(source, /\[self\.window\.animator setFrame:frame display:YES\]/);
 });
