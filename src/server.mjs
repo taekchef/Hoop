@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   analyzerConfig,
   checkDirection,
+  clearAnalyzerApiKey,
   configureAnalyzer,
   decide,
   events,
@@ -135,7 +136,7 @@ export function createHoopServer(options = {}) {
       const origin = request.headers.origin;
       if (origin && origin !== `http://${request.headers.host}`) return sendJson(response, 403, { error: "不接受其他网页发起的操作。" });
       if (request.headers["sec-fetch-site"] === "cross-site") return sendJson(response, 403, { error: "不接受跨站请求。" });
-      if (request.method === "POST" && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
+      if ((request.method === "POST" || request.method === "DELETE") && request.headers["x-hoop-project"] && decodeURIComponent(request.headers["x-hoop-project"]) !== projectDir) return sendJson(response, 409, { error: "项目已切换，请查看当前项目后重试。" });
       if (request.method === "POST" && request.headers["content-type"] && !request.headers["content-type"].startsWith("application/json")) return sendJson(response, 415, { error: "请使用 JSON 提交。" });
       if (request.method === "GET" && url.pathname === "/api/state") {
         return sendJson(response, 200, visibleState());
@@ -250,6 +251,11 @@ export function createHoopServer(options = {}) {
         if (needsSelection) throw new Error("请先选择一个工作项目。");
         const body = await bodyJson(request);
         return sendJson(response, 200, await verifyAnalyzer(projectDir, Object.keys(body).length ? body : undefined));
+      }
+
+      if (request.method === "DELETE" && url.pathname === "/api/analyzer/key") {
+        if (needsSelection) throw new Error("请先选择一个工作项目。");
+        return sendJson(response, 200, await clearAnalyzerApiKey(projectDir));
       }
 
       if (request.method === "POST" && url.pathname === "/api/decision") {
