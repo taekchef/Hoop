@@ -40,7 +40,10 @@ test("overlay UI implements v4 pure ChatGPT Mini full-pill capsule + state-drive
   assert.match(html, /拉回/);
   assert.match(html, /对比/);
   assert.match(css, /\.drift-capsule\s*\{[\s\S]*?width:\s*500px;[\s\S]*?height:\s*58px;[\s\S]*?border-radius:\s*var\(--radius-pill\)/);
-  assert.match(css, /rgba\(229,\s*147,\s*82,\s*0\.45\)/);
+  assert.match(css, /rgba\(245,\s*166,\s*92,\s*0\.72\)/);
+  assert.match(css, /radial-gradient\(240px 90px at 14% 50%,\s*rgba\(245,\s*158,\s*86,\s*0\.16\),\s*transparent 72%\)/);
+  assert.match(css, /rgba\(226,\s*232,\s*240,\s*0\.82\)/);
+  assert.match(css, /#fbbf77/);
 
   // 5. In-place ChatGPT Mini single-line input pill (440x48, cornerRadius: 24)
   assert.match(html, /id="spotlightBar"/);
