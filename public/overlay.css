@@ -126,8 +126,13 @@ output:empty { margin: 0; }
 .session-item small { font-size: 10px; color: var(--muted); display: block; margin-top: 5px; }
 #recentProjects { font-size: 12px; line-height: 1.8; color: var(--muted); margin-bottom: 20px; }
 .project-choice { display: block; width: 100%; text-align: left; border-bottom: 1px solid var(--line); padding: 14px 0; }
+.project-choice-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .project-choice strong { display: block; font-size: 14px; font-weight: 550; color: var(--text); }
+.host-tags { font-size: 10px; color: var(--accent); background: var(--soft); border-radius: 999px; padding: 2px 8px; white-space: nowrap; flex-shrink: 0; }
 .project-choice small { display: block; margin-top: 5px; font-size: 10px; overflow-wrap: anywhere; }
+.integration-item strong { margin-top: 0; font-size: 13px; }
+.mcp-config-box { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.mcp-snippet { margin: 10px 0 0; padding: 12px; border-radius: 10px; background: var(--soft); font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: pre-wrap; word-break: break-all; user-select: text; color: var(--text); }
 #projectPathDetails { margin-top: 18px; }
 .toast { position: absolute; bottom: 12px; left: 12px; right: 12px; background: var(--text); color: var(--surface); font-size: 12px; line-height: 1.7; border-radius: 10px; padding: 12px 16px; box-shadow: var(--shadow); }
 .native-glass body { padding: 0; background: transparent; display: block; }

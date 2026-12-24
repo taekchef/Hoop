@@ -173,16 +173,21 @@ function installClaude(projectDir) {
   return changes;
 }
 
-function installGeneric(projectDir) {
-  const file = path.join(projectDir, ".hoop", "mcp.json");
+export function genericMcpConfig(projectDir = process.cwd()) {
+  const root = path.resolve(projectDir);
   const { nodePath, binPath } = runtimePaths();
-  writeJson(file, {
+  return {
     name: "hoop",
     transport: "stdio",
     command: nodePath,
-    args: [binPath, "mcp", "--project", projectDir],
+    args: [binPath, "mcp", "--project", root],
     note: "Copy this stdio MCP definition into any MCP-compatible coding agent."
-  });
+  };
+}
+
+function installGeneric(projectDir) {
+  const file = path.join(projectDir, ".hoop", "mcp.json");
+  writeJson(file, genericMcpConfig(projectDir));
   return [path.relative(projectDir, file)];
 }
 

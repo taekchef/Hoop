@@ -17,8 +17,8 @@ import {
 } from "./core/service.mjs";
 import { clearCompanion, writeCompanion } from "./core/companion.mjs";
 import { listStates, loadState, resolveProjectDir } from "./core/storage.mjs";
-import { doctor, install, uninstall } from "./integrations/install.mjs";
-import { createCodexObserver, discoverCodexProjects } from "./integrations/codex-observer.mjs";
+import { defaultRegistry } from "./integrations/registry.mjs";
+import { createCompositeObserver } from "./integrations/composite-observer.mjs";
 import { usageReport } from "./core/usage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -82,9 +82,10 @@ function serveStatic(response, pathname) {
 }
 
 export function createHoopServer(options = {}) {
+  const registry = options.registry || defaultRegistry;
   let projectDir = resolveProjectDir(options.projectDir);
   let needsSelection = Boolean(options.needsSelection);
-  let observer = createCodexObserver(projectDir, { ...options.observer, startPaused: needsSelection });
+  let observer = createCompositeObserver(projectDir, { ...options.observer, registry, startPaused: needsSelection });
   const clients = new Set();
   let selectedSessionId = options.sessionId || "";
   let pinnedSession = Boolean(options.sessionId);
@@ -173,14 +174,15 @@ export function createHoopServer(options = {}) {
           project: { name: path.basename(projectDir), path: projectDir, needsSelection },
           session: state.session,
           selection: { automatic: !pinnedSession, pending: taskStates().filter((s) => !s.muted && s.pendingDecision).length },
-          integrations: doctor(projectDir),
+          integrations: registry.doctor(projectDir),
+          adapters: registry.metadata(),
           usage: usageReport(projectDir),
           observer: observer.status()
         });
       }
 
       if (request.method === "GET" && url.pathname === "/api/projects") {
-        return sendJson(response, 200, await discoverCodexProjects(options.observer?.sessionsRoot));
+        return sendJson(response, 200, await registry.discoverProjects(options.observer));
       }
 
       if (request.method === "POST" && url.pathname === "/api/retry") {
@@ -199,7 +201,7 @@ export function createHoopServer(options = {}) {
         projectDir = next;
         needsSelection = false;
         emptyState = loadState(projectDir);
-        observer = createCodexObserver(projectDir, options.observer);
+        observer = createCompositeObserver(projectDir, { ...options.observer, registry });
         selectedSessionId = "";
         pinnedSession = false;
         broadcast(visibleState());
@@ -217,7 +219,7 @@ export function createHoopServer(options = {}) {
           id: s.session.id, title: s.session.title || s.mission.summary, host: s.session.host,
           updatedAt: s.observation.lastEventAt || s.updatedAt, pending: Boolean(s.pendingDecision && !s.muted),
           selected: pinnedSession && s.session.id === selectedSessionId, observing: !s.muted,
-          activity: activity(s), independent: s.observation.source === "codex-local"
+          activity: activity(s), independent: registry.isIndependentSource(s.observation.source)
         })));
       }
 
@@ -231,10 +233,19 @@ export function createHoopServer(options = {}) {
       }
 
       if (request.method === "POST" && url.pathname === "/api/integrations") {
+        if (needsSelection) throw new Error("请先选择一个工作项目。");
         const body = await bodyJson(request);
-        if (!["codex", "claude"].includes(body.host)) throw new Error("只支持连接 Codex 或 Claude Code。");
-        (body.connected === false ? uninstall : install)(body.host, projectDir);
-        return sendJson(response, 200, doctor(projectDir));
+        const adapter = registry.get(body.host);
+        if (!adapter) throw new Error(`不支持的宿主集成：${body.host || ""}。`);
+        const connected = body.connected !== false;
+        const files = connected ? adapter.install(projectDir) : adapter.uninstall(projectDir);
+        const report = registry.doctor(projectDir);
+        return sendJson(response, 200, {
+          ...report,
+          host: adapter.id,
+          connected,
+          files
+        });
       }
 
       if (request.method === "GET" && url.pathname === "/api/analyzer") {

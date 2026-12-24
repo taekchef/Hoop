@@ -116,9 +116,10 @@ export function recordDecision(state, action, note = "", options = {}) {
   state.status = "resolved";
   state.pendingDecision = null;
   state.alignment = { score: null, reasons: [] };
+  const isLocalObservation = typeof state.observation.source === "string" && state.observation.source.endsWith("-local");
   state.lastDecision = {
     id: makeId("response"), decisionId: pending.id, action: normalized, guidance,
-    delivery: normalized === "ignore" ? "not-required" : state.observation.source === "codex-local" ? "manual" : "pending",
+    delivery: normalized === "ignore" ? "not-required" : isLocalObservation ? "manual" : "pending",
     at: nowIso()
   };
   addTimeline(state, "decision", { stay: "Human direction retained", compare: "Comparison requested", ignore: "Concern ignored" }[normalized], guidance);
