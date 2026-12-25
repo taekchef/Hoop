@@ -61,6 +61,31 @@ function relativeTime(value) {
   if (minutes < 60) return minutes + " 分钟前更新";
   return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
+function renderTrajectory(pending, score) {
+  const hasScore = score != null && Number.isFinite(Number(score));
+  const separation = hasScore ? Math.round(Math.max(0, Math.min(1, 1 - Number(score))) * 100) : null;
+  const readout = $("separationReadout");
+  readout.hidden = separation === null;
+  readout.textContent = separation === null ? "" : `${separation}% 偏离`;
+  const ratio = separation === null ? (pending?.kind === "drift" ? 0.65 : 0.45) : separation / 100;
+  const spread = Math.round(14 + ratio * 12);
+  const youY = 44 - spread;
+  const agentY = 44 + spread;
+  const youD = `M 46 44 C 118 44, 166 ${youY}, 276 ${youY}`;
+  const agentD = `M 46 44 C 122 44, 170 ${agentY}, 276 ${agentY}`;
+  $("trajectoryYouPath").setAttribute("d", youD);
+  $("trajectoryYouNode").setAttribute("cy", String(youY));
+  $("trajectoryYouLabel").setAttribute("y", String(youY + 3.5));
+  $("trajectoryAgentPath").setAttribute("d", agentD);
+  $("trajectoryAgentPulse").setAttribute("d", agentD);
+  $("trajectoryAgentNode").setAttribute("cy", String(agentY));
+  $("trajectoryAgentLabel").setAttribute("y", String(agentY + 3.5));
+}
+function isEditableTarget(target) {
+  if (!target || !(target instanceof Element)) return false;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest("input, textarea, select, [contenteditable]"));
+}
 function render() {
   if (!state || !system) return;
   const observing = system.observer.enabled;
@@ -96,7 +121,8 @@ function render() {
     text("humanDirection", pending.humanDirection);
     text("agentDirection", pending.agentDirection);
     text("difference", pending.reasons?.[0] || pending.why);
-    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; }
+    renderTrajectory(pending, state.alignment?.score);
+    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("steeringNote").value = ""; }
   }
   const receipt = status.receipt;
   if (receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) expanded = false;
@@ -117,6 +143,7 @@ function render() {
     text("receiptTitle", copy[0]); text("receiptDetail", copy[1]);
   }
   document.querySelectorAll("[data-decision]").forEach((b) => { b.disabled = busy || !connected; });
+  $("steeringNote").disabled = busy || !connected;
   sizeNative();
 }
 function renderSystem() {
@@ -185,8 +212,9 @@ async function toggleObserver(enabled) {
   catch (e) { $("observerToggle").checked = system.observer.enabled; toast(e.message); }
 }
 function prepareDecision(action) {
-  if (busy || !state.pendingDecision) return;
-  void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
+  if (busy || !state?.pendingDecision) return;
+  const note = action === "ignore" ? "" : $("steeringNote").value.trim();
+  void submitDecision({ action, note, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
 }
 async function copyGuidance(value) {
   try {
@@ -200,8 +228,11 @@ async function submitDecision(target) {
   if (busy) return;
   busy = true; render();
   try {
-    const payload = await api("/api/decision", { action: target.action, session_id: target.session, decision_id: target.decision });
+    const body = { action: target.action, session_id: target.session, decision_id: target.decision };
+    if (target.note) body.note = target.note;
+    const payload = await api("/api/decision", body);
     state = payload.state;
+    $("steeringNote").value = "";
     if (target.manual) await copyGuidance(payload.result.guidance);
     expanded = target.action !== "ignore" && state.lastDecision?.delivery !== "received"; panel(); render();
   } catch (e) { toast(e.message); }
@@ -273,6 +304,7 @@ function renderUsage() {
   text("usageDetails", `${usage.completed || 0} 次完成 · ${usage.failed || 0} 次未完成。已报告用量：输入 ${(usage.inputTokens || 0).toLocaleString()} / 输出 ${(usage.outputTokens || 0).toLocaleString()} 词元${usage.unreported ? `；${usage.unreported} 次未返回用量` : ""}。`);
 }
 document.querySelectorAll("[data-decision]").forEach((b) => { b.onclick = () => prepareDecision(b.dataset.decision); });
+$("steeringForm").onsubmit = (event) => { event.preventDefault(); prepareDecision("stay"); };
 $("copyAgain").onclick = () => void copyGuidance(state.lastDecision.guidance);
 function renderSessions() {
   text("sessionsScope", system.project.name + (system.observer.enabled ? " · 新任务自动加入；关闭某项后停止读取和检查。" : " · 项目观察已暂停；开启后按下方开关继续。"));
@@ -325,9 +357,21 @@ $("sessionsButton").onclick = $("tasksEntry").onclick = async () => {
 };
 $("sessionSearch").oninput = renderSessions;
 $("followTasks").onclick = () => void selectSession("");
+const decisionShortcuts = { "1": "stay", "2": "compare", "3": "ignore" };
 document.addEventListener("keydown", (event) => {
   if (busy && activePanel === "analyzerPanel" && event.key === "Escape") { event.preventDefault(); return; }
-  if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); }
+  if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); return; }
+  const action = decisionShortcuts[event.key];
+  if (!action || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.repeat) return;
+  if (busy || !connected || activePanel || !expanded || $("directionCard").hidden || !state?.pendingDecision) return;
+  if (isEditableTarget(event.target)) return;
+  event.preventDefault();
+  const button = document.querySelector(`[data-decision="${action}"]`);
+  if (button) {
+    button.classList.add("is-pressed");
+    setTimeout(() => button.classList.remove("is-pressed"), 160);
+  }
+  prepareDecision(action);
 });
 document.addEventListener("toggle", sizeNative, true);
 window.addEventListener("resize", sizeNative);

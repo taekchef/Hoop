@@ -17,11 +17,31 @@
     <header class="topbar">
       <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
         <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
+          <defs>
+            <linearGradient id="ringHumanGrad" x1="4" y1="4" x2="28" y2="18" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="var(--ring-human-start)" stop-opacity="0.96" />
+              <stop offset="100%" stop-color="var(--ring-human-end)" stop-opacity="0.35" />
+            </linearGradient>
+            <linearGradient id="ringAlignedGrad" x1="6" y1="14" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="var(--aligned)" stop-opacity="0.96" />
+              <stop offset="100%" stop-color="var(--aligned)" stop-opacity="0.45" />
+            </linearGradient>
+            <linearGradient id="ringAmberGrad" x1="5" y1="16" x2="27" y2="26" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="var(--beam-agent-start)" stop-opacity="0.98" />
+              <stop offset="100%" stop-color="var(--beam-agent-end)" stop-opacity="0.52" />
+            </linearGradient>
+          </defs>
+          <circle class="ring-track" cx="16" cy="16" r="12.5" />
+          <path class="ring-human" d="M 4.5 16 A 11.5 11.5 0 0 1 25.8 10.1" />
+          <path class="ring-specular" d="M 7.8 8.2 A 11.5 11.5 0 0 1 20.5 5.4" />
+          <g class="ring-bearing">
+            <path class="ring-agent" d="M 4.5 16 A 11.5 11.5 0 0 0 25.8 21.9" />
+            <circle class="ring-agent-dot" cx="25.8" cy="21.9" r="1.4" />
+          </g>
+          <circle class="ring-core" cx="16" cy="16" r="2" />
           <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
+          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".8" /></g>
+          <g class="ring-pending"><circle cx="16" cy="16" r="1.8" /></g>
           <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
         </svg>
         <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
@@ -48,13 +68,57 @@
         <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
         <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
         <div id="directionCard" class="direction-card" hidden>
+          <div class="trajectory-stage">
+            <span class="separation-readout" id="separationReadout" hidden></span>
+            <svg class="trajectory-svg" id="trajectorySvg" viewBox="0 0 332 88" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="beamYouGrad" x1="48" y1="44" x2="282" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="var(--beam-you-start)" stop-opacity="0.96" />
+                  <stop offset="100%" stop-color="var(--beam-you-end)" stop-opacity="0.62" />
+                </linearGradient>
+                <linearGradient id="beamAgentGrad" x1="48" y1="44" x2="282" y2="66" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="var(--beam-agent-start)" stop-opacity="0.98" />
+                  <stop offset="100%" stop-color="var(--beam-agent-end)" stop-opacity="0.86" />
+                </linearGradient>
+                <filter id="beamGlow" x="-15%" y="-40%" width="130%" height="180%">
+                  <feGaussianBlur stdDeviation="2.2" result="blur" />
+                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+              </defs>
+              <line class="trajectory-reticle" x1="48" y1="44" x2="318" y2="44" />
+              <circle class="stage-ring-track" cx="28" cy="44" r="18" />
+              <path class="stage-ring-human" d="M 12 44 A 16 16 0 0 1 42.5 36.2" />
+              <path class="stage-ring-agent" d="M 12 44 A 16 16 0 0 0 42.5 51.8" />
+              <circle class="stage-ring-core" cx="28" cy="44" r="2.4" />
+              <path class="beam-path beam-you" id="trajectoryYouPath" d="M 46 44 C 118 44, 166 24, 276 24" />
+              <circle class="beam-node beam-node-you" id="trajectoryYouNode" cx="276" cy="24" r="2.4" />
+              <text class="beam-label beam-label-you" id="trajectoryYouLabel" x="285" y="27.5">YOU</text>
+              <path class="beam-path beam-agent" id="trajectoryAgentPath" d="M 46 44 C 122 44, 170 64, 276 64" filter="url(#beamGlow)" />
+              <path class="beam-pulse" id="trajectoryAgentPulse" d="M 46 44 C 122 44, 170 64, 276 64" />
+              <circle class="beam-node beam-node-agent" id="trajectoryAgentNode" cx="276" cy="64" r="2.6" />
+              <text class="beam-label beam-label-agent" id="trajectoryAgentLabel" x="285" y="67.5">AGENT</text>
+            </svg>
+          </div>
           <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+          <div class="quote-ledger" id="quoteLedger">
+            <div class="quote-row">
+              <span class="quote-label quote-label-human">你的要求</span>
+              <blockquote id="humanDirection" class="quote-text"></blockquote>
+            </div>
+            <div class="quote-row">
+              <span class="quote-label quote-label-agent">助手的回复</span>
+              <blockquote id="agentDirection" class="quote-text quote-text-agent"></blockquote>
+            </div>
+          </div>
+          <div class="actions" role="group" aria-label="方向决定">
+            <button type="button" class="decision-btn primary" data-decision="stay" data-key="1"><kbd class="keycap keycap-primary">1</kbd><span>保持原方向</span></button>
+            <button type="button" class="decision-btn secondary" data-decision="compare" data-key="2"><kbd class="keycap">2</kbd><span>先比较方案</span></button>
+            <button type="button" class="decision-btn subtle" data-decision="ignore" data-key="3"><kbd class="keycap">3</kbd><span>这次忽略</span></button>
+          </div>
+          <form id="steeringForm" class="steering-bar">
+            <input id="steeringNote" type="text" maxlength="4000" autocomplete="off" placeholder="补充一句纠正要求，回车直接发送…" aria-label="补充一句纠正要求" />
+            <span class="steering-enter" aria-hidden="true">↵</span>
+          </form>
         </div>
         <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
         <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
