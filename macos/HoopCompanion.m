@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 
 @interface WKWebView (HoopTransparent)
@@ -24,6 +25,8 @@
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property(strong) NSPanel *window;
 @property(strong) WKWebView *webView;
+@property(strong) NSView *glassContainer;
+@property(strong) HoopDragView *dragView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
 @property(copy) NSString *rootDir;
@@ -133,6 +136,7 @@
   self.window.delegate = self;
 
   NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
+  rootView.autoresizesSubviews = YES;
   rootView.wantsLayer = YES;
   rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
   NSRect glassFrame = NSInsetRect(rootView.bounds, 8, 8);
@@ -155,17 +159,42 @@
   self.webView.wantsLayer = YES;
   self.webView.layer.backgroundColor = NSColor.clearColor.CGColor;
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
-  glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
-  glassView.style = NSGlassEffectViewStyleRegular;
-  self.webView.frame = glassView.bounds;
-  glassView.contentView = self.webView;
-  [rootView addSubview:glassView];
+  CGFloat initialCornerRadius = 18.0;
+  NSView *glassContainer = nil;
+#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0
+  if (@available(macOS 26.0, *)) {
+    NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
+    glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    glassView.cornerRadius = initialCornerRadius;
+    glassView.style = NSGlassEffectViewStyleRegular;
+    self.webView.frame = glassView.bounds;
+    glassView.contentView = self.webView;
+    glassContainer = glassView;
+  }
+#endif
+  if (!glassContainer) {
+    NSVisualEffectView *visualEffectView = [[NSVisualEffectView alloc] initWithFrame:glassFrame];
+    visualEffectView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    visualEffectView.material = NSVisualEffectMaterialHUDWindow;
+    visualEffectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    visualEffectView.state = NSVisualEffectStateActive;
+    visualEffectView.wantsLayer = YES;
+    visualEffectView.layer.cornerRadius = initialCornerRadius;
+    visualEffectView.layer.masksToBounds = YES;
+    if (@available(macOS 10.15, *)) {
+      visualEffectView.layer.cornerCurve = kCACornerCurveContinuous;
+    }
+    self.webView.frame = visualEffectView.bounds;
+    [visualEffectView addSubview:self.webView];
+    glassContainer = visualEffectView;
+  }
+  self.glassContainer = glassContainer;
+  [rootView addSubview:glassContainer];
   HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
     NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
   dragView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:glassView];
+  self.dragView = dragView;
+  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:glassContainer];
   self.window.contentView = rootView;
 
   [self showLoadingState];
@@ -180,6 +209,31 @@
   }
   if (!restored) [self placeAtTopRight:self.window];
   [self.window orderFront:nil];
+}
+
+- (void)applyCornerRadius:(CGFloat)cornerRadius animated:(BOOL)animated {
+#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0
+  if (@available(macOS 26.0, *)) {
+    if ([self.glassContainer isKindOfClass:NSGlassEffectView.class]) {
+      NSGlassEffectView *glassView = (NSGlassEffectView *)self.glassContainer;
+      if (animated) {
+        glassView.animator.cornerRadius = cornerRadius;
+      } else {
+        glassView.cornerRadius = cornerRadius;
+      }
+      return;
+    }
+  }
+#endif
+  if (!self.glassContainer.layer) return;
+  if (!animated) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.glassContainer.layer.cornerRadius = cornerRadius;
+    [CATransaction commit];
+  } else {
+    self.glassContainer.layer.cornerRadius = cornerRadius;
+  }
 }
 
 - (void)placeAtTopRight:(NSWindow *)window {
@@ -264,17 +318,37 @@
     if (![message.body isKindOfClass:NSDictionary.class]) return;
     CGFloat height = [message.body[@"height"] doubleValue] + 16;
     CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
+    NSNumber *radiusValue = [message.body[@"cornerRadius"] isKindOfClass:NSNumber.class] ? message.body[@"cornerRadius"] : nil;
+    CGFloat cornerRadius = radiusValue ? MAX(0.0, MIN(32.0, radiusValue.doubleValue)) : 18.0;
+    BOOL reduceMotion = [message.body[@"reducedMotion"] boolValue] || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
     NSRect frame = self.window.frame;
+    NSScreen *screen = self.window.screen ?: NSScreen.mainScreen;
+    NSRect visible = screen ? screen.visibleFrame : frame;
     height = MAX(76, MIN(676, height));
-    height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
+    if (screen) {
+      height = MIN(height, visible.size.height - 40);
+    }
     frame.origin.y += frame.size.height - height;
     frame.origin.x += frame.size.width - width;
     frame.size.width = width;
     frame.size.height = height;
-    NSRect visible = self.window.screen.visibleFrame;
-    frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
-    frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
-    [self.window setFrame:frame display:YES animate:NO];
+    if (screen) {
+      frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
+      frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
+    }
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+      context.allowsImplicitAnimation = !reduceMotion;
+      context.duration = reduceMotion ? 0.0 : 0.28;
+      if (!reduceMotion) {
+        context.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.22f :1.0f :0.36f :1.0f];
+      }
+      if (reduceMotion) {
+        [self.window setFrame:frame display:YES animate:NO];
+      } else {
+        [self.window.animator setFrame:frame display:YES];
+      }
+      [self applyCornerRadius:cornerRadius animated:!reduceMotion];
+    } completionHandler:nil];
     return;
   }
   if (![message.name isEqualToString:@"projectPicker"]) return;
