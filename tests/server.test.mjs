@@ -20,6 +20,12 @@ test("companion keeps the selected task and rejects stale or cross-site decision
   assert.doesNotMatch(html, /dailyLimit|每天最多/);
   assert.doesNotMatch(html, /sendPanel|data-host="claude"/);
   assert.doesNotMatch(html, /direction-icon|distanceValue|演示一次分叉/);
+  assert.doesNotMatch(html, /id="decisionEvidence"/);
+  assert.match(html, /id="trajectorySvg"/);
+  assert.match(html, /id="separationReadout"/);
+  assert.match(html, /id="humanDirection"[\s\S]*id="agentDirection"/);
+  assert.match(html, /data-decision="stay"[^>]*data-key="1"[\s\S]*data-decision="compare"[^>]*data-key="2"[\s\S]*data-decision="ignore"[^>]*data-key="3"/);
+  assert.match(html, /id="steeringNote"/);
   assert.equal((await fetch(base + "/hoop-mark.svg")).status, 200);
   assert.equal((await fetch(base + "/overlay.js")).headers.get("cache-control"), "no-store");
   assert.equal((await fetch(base + "/api/system").then((r) => r.json())).observer.enabled, false, "a placeholder root must not resume observation from old settings");
