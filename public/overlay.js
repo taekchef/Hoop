@@ -32,14 +32,23 @@ function toast(message) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
 }
 function sizeNative() {
-  const content = activePanel ? $(activePanel) : $("mainView");
   const compact = !activePanel && !expanded;
   $("companion").dataset.compact = String(compact);
-  const height = compact ? 60 : Math.min(660, 81 + content.scrollHeight);
-  const width = compact ? 264 : 384;
-  const size = width + ":" + height;
+  let height;
+  let width;
+  if (compact) {
+    height = 42;
+    width = 256;
+  } else if (activePanel) {
+    width = 392;
+    height = Math.min(660, 56 + $(activePanel).scrollHeight);
+  } else {
+    width = 392;
+    height = Math.min(660, Math.max(120, $("companion").scrollHeight));
+  }
+  const size = `${width}:${height}:${compact}`;
   if (size !== lastNativeHeight) {
-    window.webkit?.messageHandlers?.resize?.postMessage({ height, width });
+    window.webkit?.messageHandlers?.resize?.postMessage({ height, width, compact });
     lastNativeHeight = size;
   }
 }
@@ -48,8 +57,11 @@ function panel(name = "", remember = true) {
   if (!name && remember) panelHistory.length = 0;
   activePanel = name;
   panels.forEach((p) => { p.hidden = p.id !== name; });
-  $("mainView").hidden = Boolean(name) || !expanded;
-  $("settingsButton").setAttribute("aria-expanded", String(name === "settingsPanel"));
+  const drawerOpen = Boolean(name);
+  $("popoverDrawer").hidden = !drawerOpen;
+  $("drawerBackdrop").hidden = !drawerOpen;
+  $("mainView").hidden = drawerOpen || !expanded;
+  $("settingsButton").setAttribute("aria-expanded", String(drawerOpen));
   sizeNative();
   if (name) $(name).querySelector("button")?.focus();
 }
@@ -75,7 +87,6 @@ function render() {
   $("companion").dataset.state = status.ring;
   $("statusButton").title = `${taskName || system.project.name} · ${status.title}`;
   window.webkit?.messageHandlers?.status?.postMessage({ title: status.compact, attention, observing });
-  text("contextLabel", hasTask ? status.compact : system.project.needsSelection ? "连接 Codex" : system.project.name + " · Codex");
   $("setupView").hidden = observing || hasTask;
   $("taskView").hidden = !observing && !hasTask;
   text("setupProject", system.project.needsSelection ? "选择项目" : system.project.name);
@@ -87,6 +98,8 @@ function render() {
   text("taskStatus", status.title);
   $("taskStatus").hidden = attention || Boolean(status.receipt);
   $("statusDetail").hidden = attention || Boolean(status.receipt);
+  $("taskMetaRow").hidden = attention;
+  $("taskFooter").hidden = attention;
   $("connectModel").hidden = !observing || modeled || attention;
   $("retryCheck").hidden = !observing || state.muted || !modeled || !independent || status.ring !== "unknown" || !state.observation.evidence.some((e) => e.role === "assistant");
   $("resumeTask").hidden = !observing || !state.muted;
@@ -95,13 +108,21 @@ function render() {
   if (attention) {
     text("humanDirection", pending.humanDirection);
     text("agentDirection", pending.agentDirection);
-    text("difference", pending.reasons?.[0] || pending.why);
-    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; $("decisionEvidence").open = true; }
+    const diffText = (pending.reasons?.[0] || pending.why || "").trim();
+    text("difference", diffText);
+    $("difference").hidden = !diffText;
+    if (pending.id !== lastAttention) { lastAttention = pending.id; expanded = true; }
   }
   const receipt = status.receipt;
   if (receipt?.delivery === "received" && previousReceipt?.id === receipt.id && previousReceipt.delivery !== "received" && !activePanel) expanded = false;
   previousReceipt = receipt;
-  text("statusTitle", hasTask ? taskName : "Hoop");
+  if (attention && expanded && !activePanel) {
+    text("statusTitle", status.ring === "drift" ? "方向已偏离" : "方向正在分叉");
+    text("contextLabel", `Hoop · ${hostName(state.session.host)}`);
+  } else {
+    text("statusTitle", hasTask && expanded ? taskName : "Hoop");
+    text("contextLabel", hasTask ? (status.ring === "aligned" ? "方向一致" : status.compact) : system.project.needsSelection ? "连接 Codex" : status.compact);
+  }
   $("statusButton").setAttribute("aria-expanded", String(expanded));
   $("mainView").hidden = Boolean(activePanel) || !expanded;
   text("lastSeen", relativeTime(state.observation.lastEventAt || (hasTask && state.updatedAt)));
@@ -185,7 +206,7 @@ async function toggleObserver(enabled) {
   catch (e) { $("observerToggle").checked = system.observer.enabled; toast(e.message); }
 }
 function prepareDecision(action) {
-  if (busy || !state.pendingDecision) return;
+  if (busy || !state?.pendingDecision) return;
   void submitDecision({ action, session: state.session.id, decision: state.pendingDecision.id, manual: action !== "ignore" && state.observation.source === "codex-local" });
 }
 async function copyGuidance(value) {
@@ -226,7 +247,17 @@ async function saveModel() {
 }
 $("statusButton").onclick = () => { expanded = !expanded; panel(); render(); };
 $("collapseButton").onclick = () => { expanded = false; panel(); render(); };
-$("settingsButton").onclick = () => { if (system) { panel("settingsPanel"); void loadSystem().catch((e) => toast(e.message)); } };
+$("settingsButton").onclick = () => {
+  if (!system) return;
+  if (activePanel) { panel(); render(); return; }
+  panel("settingsPanel");
+  void loadSystem().catch((e) => toast(e.message));
+};
+$("drawerBackdrop").onclick = () => {
+  if (busy && activePanel === "analyzerPanel") return;
+  panel();
+  render();
+};
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = backPanel; });
 $("chooseProject").onclick = $("projectEntry").onclick = openProject;
 async function chooseProject(path) {
@@ -325,14 +356,33 @@ $("sessionsButton").onclick = $("tasksEntry").onclick = async () => {
 };
 $("sessionSearch").oninput = renderSessions;
 $("followTasks").onclick = () => void selectSession("");
+
+const DECISION_KEYS = { "1": "stay", "2": "compare", "3": "ignore" };
+function isEditableTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target.isContentEditable);
+}
 document.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (busy && activePanel === "analyzerPanel" && event.key === "Escape") { event.preventDefault(); return; }
-  if (event.key === "Escape") { if (activePanel) backPanel(); else { expanded = false; panel(); } render(); }
+  if (event.key === "Escape") {
+    if (activePanel) backPanel();
+    else { expanded = false; panel(); }
+    render();
+    return;
+  }
+  if (isEditableTarget(event.target)) return;
+  const decisionAction = DECISION_KEYS[event.key];
+  if (decisionAction && !activePanel && expanded && !$("directionCard").hidden && state?.pendingDecision && connected && !busy) {
+    event.preventDefault();
+    prepareDecision(decisionAction);
+  }
 });
 document.addEventListener("toggle", sizeNative, true);
 window.addEventListener("resize", sizeNative);
 async function boot() {
-  if (location.protocol === "file:") { text("statusTitle", "请通过启动命令打开 Hoop"); text("contextLabel", "在项目文件夹运行 npm start"); return; }
+  if (location.protocol === "file:") { text("statusTitle", "Hoop"); text("contextLabel", "请运行 npm start"); return; }
   try {
     [state, system, config] = await Promise.all([api("/api/state"), api("/api/system"), api("/api/analyzer")]);
     connected = true; expanded = !system.observer.enabled && !state.mission.raw; renderSystem();
@@ -340,7 +390,7 @@ async function boot() {
     source.onmessage = (event) => { try { const next = JSON.parse(event.data); if (changingProject || next.project.root !== system.project.path) return; state = next; connected = true; render(); } catch {} };
     source.onerror = () => { connected = false; render(); };
     setInterval(() => void loadSystem().catch(() => { connected = false; render(); }), 3000);
-  } catch (e) { text("statusTitle", "Hoop 服务未连接"); text("contextLabel", "点击重试连接"); $("statusButton").onclick = () => { $("statusButton").onclick = () => { expanded = !expanded; panel(); render(); }; void boot(); }; }
+  } catch (e) { text("statusTitle", "Hoop"); text("contextLabel", "点击重试连接"); $("statusButton").onclick = () => { $("statusButton").onclick = () => { expanded = !expanded; panel(); render(); }; void boot(); }; }
 }
 window.hoopNativeAction = (action) => {
   if (busy || !system) return;
