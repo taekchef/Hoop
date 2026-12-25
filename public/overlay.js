@@ -11,7 +11,7 @@ let activePanel = "";
 let busy = false;
 let toastTimer;
 let lastAttention = "";
-let lastNativeHeight = 0;
+let lastNativePayload = "";
 let previousReceipt;
 let sessions = [];
 let modelStartsObserver = false;
@@ -31,18 +31,22 @@ function toast(message) {
   text("toast", message); $("toast").hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
 }
+const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 function sizeNative() {
   const content = activePanel ? $(activePanel) : $("mainView");
   const compact = !activePanel && !expanded;
   $("companion").dataset.compact = String(compact);
   const height = compact ? 60 : Math.min(660, 81 + content.scrollHeight);
   const width = compact ? 264 : 384;
-  const size = width + ":" + height;
-  if (size !== lastNativeHeight) {
-    window.webkit?.messageHandlers?.resize?.postMessage({ height, width });
-    lastNativeHeight = size;
+  const cornerRadius = compact ? 18 : 22;
+  const reducedMotion = Boolean(reducedMotionQuery?.matches);
+  const signature = `${width}:${height}:${cornerRadius}:${reducedMotion}`;
+  if (signature !== lastNativePayload) {
+    window.webkit?.messageHandlers?.resize?.postMessage({ width, height, cornerRadius, reducedMotion });
+    lastNativePayload = signature;
   }
 }
+reducedMotionQuery?.addEventListener?.("change", sizeNative);
 function panel(name = "", remember = true) {
   if (name && name !== activePanel && remember) panelHistory.push(activePanel);
   if (!name && remember) panelHistory.length = 0;

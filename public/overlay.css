@@ -3,6 +3,8 @@
   --page: #e9e6e0; --surface: #fbfaf7; --text: #302f2b; --muted: #77736b;
   --line: #e6e2da; --soft: #f1eee8; --accent: #b24e35; --accent-text: #fffaf6;
   --aligned: #55715c; --warning: #a55c22; --shadow: 0 24px 70px #352f2517, 0 2px 7px #352f250c;
+  --glass-topbar: color-mix(in srgb, var(--surface) 75%, transparent);
+  --glass-surface: color-mix(in srgb, var(--surface) 78%, transparent);
   font: 14px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 * { box-sizing: border-box; }
@@ -131,9 +133,11 @@ output:empty { margin: 0; }
 #projectPathDetails { margin-top: 18px; }
 .toast { position: absolute; bottom: 12px; left: 12px; right: 12px; background: var(--text); color: var(--surface); font-size: 12px; line-height: 1.7; border-radius: 10px; padding: 12px 16px; box-shadow: var(--shadow); }
 .native-glass body { padding: 0; background: transparent; display: block; }
-.native-glass .companion { width: 100%; border: 0; box-shadow: none; background: transparent; border-radius: 18px; }
-.native-glass .main-view, .native-glass .panel { max-height: calc(100dvh - 80px); background: var(--surface); }
-.native-glass .topbar { background: color-mix(in srgb, var(--surface) 75%, transparent); }
+.native-glass .companion { width: 100%; border: 0; box-shadow: none; background: transparent; border-radius: 22px; }
+.native-glass .companion[data-compact="true"] { border-radius: 18px; }
+.native-glass .main-view, .native-glass .panel { max-height: calc(100dvh - 80px); background: var(--glass-surface); }
+.native-glass .topbar { background: var(--glass-topbar); }
+.native-glass .companion[data-state="fork"] .topbar, .native-glass .companion[data-state="drift"] .topbar { background: color-mix(in srgb, color-mix(in srgb, var(--warning) 8%, var(--surface)) 75%, transparent); }
 .native-glass .companion[data-compact="true"] .topbar { min-height: 60px; }
 @media (prefers-color-scheme: dark) { :root { --page: #22211f; --surface: #2b2a27; --text: #f1ede6; --muted: #b0a99e; --line: #44413b; --soft: #36342f; --accent: #e4a084; --accent-text: #36251e; --aligned: #a7b99f; --warning: #e2b878; --shadow: 0 24px 70px #0003, 0 2px 7px #0002; } }
 @media (max-width: 420px) { body { padding: 16px 12px; } .main-view, .panel { padding: 22px; max-height: calc(100dvh - 114px); } .native-glass body { padding: 0; } .native-glass .main-view, .native-glass .panel { max-height: calc(100dvh - 80px); } .actions button { padding: 11px 10px; } }
