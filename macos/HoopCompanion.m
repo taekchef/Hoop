@@ -5,24 +5,42 @@
 - (void)_setDrawsBackground:(BOOL)drawsBackground;
 @end
 
-@interface HoopDragView : NSView
-@end
-
-@implementation HoopDragView
-- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)mouseDown:(NSEvent *)event { [self.window performWindowDragWithEvent:event]; }
-- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor]; }
-@end
-
 @interface HoopPanel : NSPanel
+@property BOOL allowsKeyWindow;
 @end
+
 @implementation HoopPanel
-- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeKeyWindow { return self.allowsKeyWindow; }
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+@interface HoopEdgeTrackingView : NSView
+@property(copy) void (^onMouseEntered)(void);
+@property(copy) void (^onMouseExited)(void);
+@end
+
+@implementation HoopEdgeTrackingView
+- (void)updateTrackingAreas {
+  [super updateTrackingAreas];
+  for (NSTrackingArea *area in self.trackingAreas) {
+    [self removeTrackingArea:area];
+  }
+  NSTrackingAreaOptions options = NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect;
+  NSTrackingArea *trackingArea = [[NSTrackingArea alloc] initWithRect:self.bounds options:options owner:self userInfo:nil];
+  [self addTrackingArea:trackingArea];
+}
+
+- (void)mouseEntered:(NSEvent *)event {
+  if (self.onMouseEntered) self.onMouseEntered();
+}
+
+- (void)mouseExited:(NSEvent *)event {
+  if (self.onMouseExited) self.onMouseExited();
+}
+@end
+
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
-@property(strong) NSPanel *window;
+@property(strong) HoopPanel *window;
 @property(strong) WKWebView *webView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
@@ -36,6 +54,11 @@
 @property BOOL loadedHoop;
 @property BOOL terminating;
 @property BOOL needsSelection;
+@property BOOL drawerExpanded;
+@property BOOL drawerPinned;
+@property BOOL drawerAttention;
+@property(copy) NSString *drawerEdge;
+@property(copy) NSString *drawerHeightMode;
 @end
 
 @implementation HoopAppDelegate
@@ -56,14 +79,24 @@
   [editMenu addItemWithTitle:@"复制" action:@selector(copy:) keyEquivalent:@"c"];
   [editMenu addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
   [editMenu addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
-  editItem.submenu = editMenu; [menu addItem:editItem];
+  editItem.submenu = editMenu;
+  [menu addItem:editItem];
   NSApp.mainMenu = menu;
+
   self.rootDir = [self option:@"--root"] ?: [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"hoop"];
   self.nodePath = [self option:@"--node"] ?: [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"node"];
   NSString *savedProject = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopSelectedProject"];
   NSString *initialProject = [self option:@"--project"] ?: savedProject;
   self.needsSelection = !(initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject]);
   self.projectDir = initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject] ? initialProject : NSHomeDirectory();
+
+  NSString *savedEdge = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopDrawerEdge"];
+  self.drawerEdge = [savedEdge isEqualToString:@"left"] ? @"left" : @"right";
+  NSString *savedHeight = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopDrawerHeightMode"];
+  self.drawerHeightMode = [savedHeight isEqualToString:@"half"] ? @"half" : @"full";
+  self.drawerPinned = [NSUserDefaults.standardUserDefaults boolForKey:@"HoopDrawerPinned"];
+  self.drawerExpanded = self.needsSelection || self.drawerPinned;
+
   [self makeStatusItem];
   [self makeWindow];
   [self startServer];
@@ -78,7 +111,7 @@
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
   [sender orderOut:nil];
-  self.visibilityItem.title = @"显示 Hoop";
+  self.visibilityItem.title = @"显示侧边工作台";
   return NO;
 }
 
@@ -87,7 +120,8 @@
   self.statusItem.button.image = [NSImage imageWithSystemSymbolName:@"circle.dotted.circle" accessibilityDescription:@"Hoop"];
   self.statusItem.button.toolTip = @"Hoop · 正在启动";
   NSMenu *menu = [NSMenu new];
-  self.visibilityItem = [menu addItemWithTitle:@"隐藏小窗" action:@selector(toggleVisibility:) keyEquivalent:@""];
+  self.visibilityItem = [menu addItemWithTitle:@"隐藏侧边工作台" action:@selector(toggleVisibility:) keyEquivalent:@""];
+  [menu addItemWithTitle:@"展开 / 收起工作台" action:@selector(toggleDrawer:) keyEquivalent:@""];
   [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","];
   self.pauseItem = [menu addItemWithTitle:@"暂停观察" action:@selector(toggleObservation:) keyEquivalent:@""];
   [menu addItem:NSMenuItem.separatorItem];
@@ -97,12 +131,18 @@
 
 - (void)toggleVisibility:(id)sender {
   if (self.window.visible) [self.window orderOut:nil]; else [self.window orderFront:nil];
-  self.visibilityItem.title = self.window.visible ? @"隐藏小窗" : @"显示 Hoop";
+  self.visibilityItem.title = self.window.visible ? @"隐藏侧边工作台" : @"显示侧边工作台";
+}
+
+- (void)toggleDrawer:(id)sender {
+  [self.window orderFront:nil];
+  self.visibilityItem.title = @"隐藏侧边工作台";
+  [self.webView evaluateJavaScript:@"window.hoopNativeAction?.('toggle')" completionHandler:nil];
 }
 
 - (void)openSettings:(id)sender {
   [self.window orderFront:nil];
-  self.visibilityItem.title = @"隐藏小窗";
+  self.visibilityItem.title = @"隐藏侧边工作台";
   [self.webView evaluateJavaScript:@"window.hoopNativeAction?.('settings')" completionHandler:nil];
 }
 
@@ -110,43 +150,98 @@
   [self.webView evaluateJavaScript:@"window.hoopNativeAction?.('pause')" completionHandler:nil];
 }
 
-- (void)windowDidMove:(NSNotification *)notification {
-  [NSUserDefaults.standardUserDefaults setObject:NSStringFromPoint(NSMakePoint(NSMaxX(self.window.frame), NSMaxY(self.window.frame))) forKey:@"HoopTopRight"];
+- (NSScreen *)targetScreen {
+  if (self.window.screen) return self.window.screen;
+  NSPoint pointer = NSEvent.mouseLocation;
+  for (NSScreen *candidate in NSScreen.screens) {
+    if (NSPointInRect(pointer, candidate.frame)) return candidate;
+  }
+  return NSScreen.mainScreen ?: NSScreen.screens.firstObject;
+}
+
+- (NSRect)edgeDockedFrameForExpanded:(BOOL)expanded edge:(NSString *)edge heightMode:(NSString *)heightMode {
+  NSScreen *screen = [self targetScreen];
+  NSRect visible = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+  BOOL isLeft = [edge isEqualToString:@"left"];
+  BOOL isHalf = [heightMode isEqualToString:@"half"];
+
+  CGFloat width = expanded ? 380.0 : 10.0;
+  CGFloat height = visible.size.height;
+  CGFloat y = NSMinY(visible);
+
+  if (expanded && isHalf) {
+    height = MAX(460.0, MIN(visible.size.height - 32.0, round(visible.size.height * 0.62)));
+    y = NSMinY(visible) + round((visible.size.height - height) / 2.0);
+  }
+
+  CGFloat x = isLeft ? NSMinX(visible) : (NSMaxX(visible) - width);
+  return NSMakeRect(x, y, width, height);
+}
+
+- (void)applyDrawerFrameAnimated:(BOOL)animated {
+  NSRect target = [self edgeDockedFrameForExpanded:self.drawerExpanded edge:self.drawerEdge heightMode:self.drawerHeightMode];
+  self.window.allowsKeyWindow = self.drawerExpanded;
+
+  if (animated) {
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+      context.duration = 0.18;
+      context.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+      [[self.window animator] setFrame:target display:YES];
+    } completionHandler:nil];
+  } else {
+    [self.window setFrame:target display:YES animate:NO];
+  }
 }
 
 - (void)makeWindow {
-  NSSize size = NSMakeSize(280, 76);
+  NSRect initialFrame = [self edgeDockedFrameForExpanded:self.drawerExpanded edge:self.drawerEdge heightMode:self.drawerHeightMode];
   self.window = [[HoopPanel alloc]
-    initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
+    initWithContentRect:initialFrame
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
     backing:NSBackingStoreBuffered
     defer:NO];
+  self.window.allowsKeyWindow = self.drawerExpanded;
   self.window.title = @"Hoop";
   self.window.backgroundColor = NSColor.clearColor;
   self.window.opaque = NO;
-  self.window.hasShadow = NO;
-  self.window.movableByWindowBackground = YES;
+  self.window.hasShadow = YES;
+  self.window.movableByWindowBackground = NO;
   self.window.floatingPanel = YES;
   self.window.level = NSFloatingWindowLevel;
   self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  self.window.minSize = NSMakeSize(280, 76);
+  self.window.minSize = NSMakeSize(6, 120);
   self.window.delegate = self;
 
-  NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
+  HoopEdgeTrackingView *rootView = [[HoopEdgeTrackingView alloc] initWithFrame:NSMakeRect(0, 0, initialFrame.size.width, initialFrame.size.height)];
+  rootView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   rootView.wantsLayer = YES;
   rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
-  NSRect glassFrame = NSInsetRect(rootView.bounds, 8, 8);
+
+  __weak typeof(self) weakSelf = self;
+  rootView.onMouseEntered = ^{
+    HoopAppDelegate *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    [strongSelf.webView evaluateJavaScript:@"window.hoopNativeAction?.('edgeEnter')" completionHandler:nil];
+  };
+  rootView.onMouseExited = ^{
+    HoopAppDelegate *strongSelf = weakSelf;
+    if (!strongSelf || strongSelf.drawerPinned) return;
+    [strongSelf.webView evaluateJavaScript:@"window.hoopNativeAction?.('edgeLeave')" completionHandler:nil];
+  };
 
   WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
   configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
   [configuration.userContentController addScriptMessageHandler:self name:@"projectPicker"];
   [configuration.userContentController addScriptMessageHandler:self name:@"resize"];
+  [configuration.userContentController addScriptMessageHandler:self name:@"setDrawerLayout"];
+  [configuration.userContentController addScriptMessageHandler:self name:@"drawerState"];
   [configuration.userContentController addScriptMessageHandler:self name:@"quit"];
   [configuration.userContentController addScriptMessageHandler:self name:@"projectSelected"];
   [configuration.userContentController addScriptMessageHandler:self name:@"status"];
   [configuration.userContentController addScriptMessageHandler:self name:@"restart"];
   [configuration.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"clipboard"];
-  self.webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, glassFrame.size.width, glassFrame.size.height) configuration:configuration];
+
+  self.webView = [[WKWebView alloc] initWithFrame:rootView.bounds configuration:configuration];
   self.webView.navigationDelegate = self;
   self.webView.underPageBackgroundColor = NSColor.clearColor;
   if ([self.webView respondsToSelector:@selector(_setDrawsBackground:)]) {
@@ -155,50 +250,35 @@
   self.webView.wantsLayer = YES;
   self.webView.layer.backgroundColor = NSColor.clearColor.CGColor;
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
-  glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
-  glassView.style = NSGlassEffectViewStyleRegular;
-  self.webView.frame = glassView.bounds;
-  glassView.contentView = self.webView;
-  [rootView addSubview:glassView];
-  HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
-    NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
-  dragView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:glassView];
+
+  if (NSClassFromString(@"NSGlassEffectView")) {
+    NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:rootView.bounds];
+    glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    glassView.cornerRadius = 0;
+    glassView.style = NSGlassEffectViewStyleRegular;
+    self.webView.frame = glassView.bounds;
+    glassView.contentView = self.webView;
+    [rootView addSubview:glassView];
+  } else {
+    NSVisualEffectView *fallbackView = [[NSVisualEffectView alloc] initWithFrame:rootView.bounds];
+    fallbackView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    fallbackView.material = NSVisualEffectMaterialHUDWindow;
+    fallbackView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    fallbackView.state = NSVisualEffectStateActive;
+    self.webView.frame = fallbackView.bounds;
+    [fallbackView addSubview:self.webView];
+    [rootView addSubview:fallbackView];
+  }
+
   self.window.contentView = rootView;
 
   [self showLoadingState];
-  NSString *savedPosition = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopTopRight"];
-  NSPoint topRight = savedPosition ? NSPointFromString(savedPosition) : NSZeroPoint;
-  BOOL restored = NO;
-  for (NSScreen *screen in NSScreen.screens) {
-    if (savedPosition && NSPointInRect(NSMakePoint(topRight.x - 1, topRight.y - 1), screen.visibleFrame)) {
-      [self.window setFrameTopLeftPoint:NSMakePoint(MAX(NSMinX(screen.visibleFrame), topRight.x - size.width), topRight.y)];
-      restored = YES; break;
-    }
-  }
-  if (!restored) [self placeAtTopRight:self.window];
+  [self applyDrawerFrameAnimated:NO];
   [self.window orderFront:nil];
 }
 
-- (void)placeAtTopRight:(NSWindow *)window {
-  NSPoint pointer = NSEvent.mouseLocation;
-  NSScreen *screen = NSScreen.mainScreen;
-  for (NSScreen *candidate in NSScreen.screens) {
-    if (NSPointInRect(pointer, candidate.frame)) {
-      screen = candidate;
-      break;
-    }
-  }
-  if (!screen) return;
-  NSRect visible = screen.visibleFrame;
-  NSRect frame = window.frame;
-  [window setFrameOrigin:NSMakePoint(NSMaxX(visible) - frame.size.width - 22, NSMaxY(visible) - frame.size.height - 22)];
-}
-
 - (void)showLoadingState {
-  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:18px;background:transparent;color:CanvasText;font:12px -apple-system}</style>正在启动 Hoop…" baseURL:nil];
+  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:16px;background:transparent;color:#a1a4ae;font:12px -apple-system}</style>正在启动 Hoop…" baseURL:nil];
 }
 
 - (NSString *)option:(NSString *)name {
@@ -260,21 +340,34 @@
     self.pauseItem.title = [message.body[@"observing"] boolValue] ? @"暂停观察" : @"继续观察";
     return;
   }
+  if ([message.name isEqualToString:@"setDrawerLayout"] || [message.name isEqualToString:@"drawerState"]) {
+    if (![message.body isKindOfClass:NSDictionary.class]) return;
+    NSDictionary *payload = (NSDictionary *)message.body;
+    BOOL nextExpanded = [payload[@"expanded"] boolValue];
+    NSString *edge = [payload[@"edge"] isEqualToString:@"left"] ? @"left" : @"right";
+    NSString *heightMode = [payload[@"heightMode"] isEqualToString:@"half"] ? @"half" : @"full";
+    BOOL pinned = [payload[@"pinned"] boolValue];
+    BOOL attention = [payload[@"attention"] boolValue];
+
+    BOOL edgeChanged = ![edge isEqualToString:self.drawerEdge];
+    self.drawerExpanded = nextExpanded;
+    self.drawerEdge = edge;
+    self.drawerHeightMode = heightMode;
+    self.drawerPinned = pinned;
+    self.drawerAttention = attention;
+
+    [NSUserDefaults.standardUserDefaults setObject:self.drawerEdge forKey:@"HoopDrawerEdge"];
+    [NSUserDefaults.standardUserDefaults setObject:self.drawerHeightMode forKey:@"HoopDrawerHeightMode"];
+    [NSUserDefaults.standardUserDefaults setBool:self.drawerPinned forKey:@"HoopDrawerPinned"];
+
+    [self applyDrawerFrameAnimated:!edgeChanged];
+    return;
+  }
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
-    CGFloat height = [message.body[@"height"] doubleValue] + 16;
-    CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
-    NSRect frame = self.window.frame;
-    height = MAX(76, MIN(676, height));
-    height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
-    frame.origin.y += frame.size.height - height;
-    frame.origin.x += frame.size.width - width;
-    frame.size.width = width;
-    frame.size.height = height;
-    NSRect visible = self.window.screen.visibleFrame;
-    frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
-    frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
-    [self.window setFrame:frame display:YES animate:NO];
+    CGFloat width = [message.body[@"width"] doubleValue];
+    self.drawerExpanded = width >= 120.0;
+    [self applyDrawerFrameAnimated:YES];
     return;
   }
   if (![message.name isEqualToString:@"projectPicker"]) return;
@@ -332,8 +425,9 @@
   NSString *escaped = [[[message stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
     stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
     stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
-  NSRect frame = self.window.frame; frame.origin.y += frame.size.height - 220; frame.size.height = 220; [self.window setFrame:frame display:YES];
-  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:24px;background:transparent;color:CanvasText;font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.7;line-height:1.6}button{padding:8px 14px;font:inherit;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
+  self.drawerExpanded = YES;
+  [self applyDrawerFrameAnimated:NO];
+  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:24px;background:#141518;color:#e6e6ea;font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.75;line-height:1.6}button{padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.1);color:#e6e6ea;font:inherit;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
   [self.webView loadHTMLString:html baseURL:nil];
 }
 
