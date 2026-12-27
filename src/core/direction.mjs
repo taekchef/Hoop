@@ -30,11 +30,34 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
   const status = suppressed ? "resolved" : analyzedStatus;
   const detectedStatus = analyzedStatus;
 
+  const files = Array.isArray(proposal.files)
+    ? proposal.files.map((item) => cleanText(item, 260)).filter(Boolean).slice(0, 12)
+    : [];
+  const diff = Array.isArray(proposal.diff)
+    ? proposal.diff
+      .filter((entry) => entry && typeof entry === "object")
+      .slice(0, 6)
+      .map((entry) => ({
+        file: cleanText(entry.file || "", 260),
+        added: Math.max(0, Number(entry.added) || 0),
+        removed: Math.max(0, Number(entry.removed) || 0),
+        lines: Array.isArray(entry.lines)
+          ? entry.lines.slice(0, 40).map((line) => ({
+            type: ["add", "del", "context"].includes(line?.type) ? line.type : "context",
+            text: String(line?.text ?? "").slice(0, 320)
+          }))
+          : []
+      }))
+      .filter((entry) => entry.file || entry.lines.length)
+    : [];
+
   state.trajectory = {
     summary: direction,
     rationale: why,
     impact,
     reversibility,
+    files,
+    diff,
     updatedAt: nowIso()
   };
   state.alignment = { score: suppressed ? null : score, reasons: unique(reasons) };
@@ -62,6 +85,8 @@ export function assessDirection(state, proposal = {}, analysis = {}) {
       impact,
       reversibility,
       alternatives,
+      files,
+      diff,
       createdAt: nowIso()
     };
     state.pendingDecision.evidence = analysis.evidence || [];

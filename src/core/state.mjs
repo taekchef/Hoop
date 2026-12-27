@@ -42,6 +42,8 @@ export function defaultState(projectDir = process.cwd()) {
       rationale: "",
       impact: "medium",
       reversibility: "easy",
+      files: [],
+      diff: [],
       updatedAt: timestamp
     },
     alignment: {
@@ -79,6 +81,8 @@ export function sanitizeState(input, projectDir = process.cwd()) {
   if (!HOOP_STATES.includes(result.status)) result.status = "dormant";
   if (!STANCES.includes(result.stance)) result.stance = "balance";
   result.mission.constraints = uniqueText((result.mission.constraints || []).map((item) => cleanText(item, 260))).slice(0, 12);
+  result.trajectory.files = unique((result.trajectory.files || []).map((item) => cleanText(item, 260))).slice(0, 12);
+  result.trajectory.diff = Array.isArray(result.trajectory.diff) ? result.trajectory.diff.slice(0, 6) : [];
   result.alignment.score = result.alignment.score == null ? null : Math.min(1, Math.max(0, Number(result.alignment.score) || 0));
   result.observation.evidence = (result.observation.evidence || []).slice(-12);
   result.alignment.reasons = unique((result.alignment.reasons || []).map((item) => cleanText(item, 260))).slice(0, 12);

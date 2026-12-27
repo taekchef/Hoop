@@ -60,8 +60,48 @@ async function bodyJson(request, limit = 1_000_000) {
   return text ? JSON.parse(text) : {};
 }
 
+const DEFAULT_PREFERENCES = {
+  menuBarIcon: true,
+  nativeNotifications: true,
+  shortcut: "⌘⇧H"
+};
+
+function preferencesPath(projectDir) {
+  return path.join(projectDir, ".hoop", "preferences.json");
+}
+
+function loadPreferences(projectDir) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(preferencesPath(projectDir), "utf8"));
+    return {
+      menuBarIcon: raw.menuBarIcon !== false,
+      nativeNotifications: raw.nativeNotifications !== false,
+      shortcut: typeof raw.shortcut === "string" && raw.shortcut.trim() ? raw.shortcut.trim().slice(0, 24) : DEFAULT_PREFERENCES.shortcut
+    };
+  } catch {
+    return { ...DEFAULT_PREFERENCES };
+  }
+}
+
+function savePreferences(projectDir, input = {}) {
+  const current = loadPreferences(projectDir);
+  const next = {
+    menuBarIcon: typeof input.menuBarIcon === "boolean" ? input.menuBarIcon : current.menuBarIcon,
+    nativeNotifications: typeof input.nativeNotifications === "boolean" ? input.nativeNotifications : current.nativeNotifications,
+    shortcut: typeof input.shortcut === "string" && input.shortcut.trim() ? input.shortcut.trim().slice(0, 24) : current.shortcut
+  };
+  const file = preferencesPath(projectDir);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  fs.renameSync(temporary, file);
+  return next;
+}
+
 function serveStatic(response, pathname) {
-  const requested = pathname === "/" ? "/overlay.html" : pathname;
+  const requested = pathname === "/" || pathname === "/inspector" || pathname === "/inspector.html"
+    ? "/inspector.html"
+    : pathname;
   const safePath = path.normalize(requested).replace(/^(\.\.[/\\])+/, "");
   const file = path.join(publicDir, safePath);
   if (!file.startsWith(publicDir)) return false;
@@ -141,7 +181,7 @@ export function createHoopServer(options = {}) {
         return sendJson(response, 200, visibleState());
       }
 
-      if (request.method === "GET" && url.pathname === "/events") {
+      if (request.method === "GET" && (url.pathname === "/events" || url.pathname === "/api/events")) {
         response.writeHead(200, {
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-cache",
@@ -214,10 +254,20 @@ export function createHoopServer(options = {}) {
 
       if (request.method === "GET" && url.pathname === "/api/sessions") {
         return sendJson(response, 200, taskStates().map((s) => ({
-          id: s.session.id, title: s.session.title || s.mission.summary, host: s.session.host,
-          updatedAt: s.observation.lastEventAt || s.updatedAt, pending: Boolean(s.pendingDecision && !s.muted),
-          selected: pinnedSession && s.session.id === selectedSessionId, observing: !s.muted,
-          activity: activity(s), independent: s.observation.source === "codex-local"
+          id: s.session.id,
+          title: s.session.title || s.mission.summary,
+          summary: s.mission.summary || s.session.title || "",
+          projectName: s.project?.name || path.basename(projectDir),
+          host: s.session.host,
+          status: s.pendingDecision && !s.muted ? s.pendingDecision.kind : s.muted ? "paused" : s.status,
+          pendingKind: s.pendingDecision && !s.muted ? s.pendingDecision.kind : null,
+          updatedAt: s.observation.lastEventAt || s.updatedAt,
+          pending: Boolean(s.pendingDecision && !s.muted),
+          selected: pinnedSession && s.session.id === selectedSessionId,
+          observing: !s.muted,
+          activity: activity(s),
+          independent: s.observation.source === "codex-local",
+          timelineCount: Array.isArray(s.timeline) ? s.timeline.length : 0
         })));
       }
 
@@ -235,6 +285,25 @@ export function createHoopServer(options = {}) {
         if (!["codex", "claude"].includes(body.host)) throw new Error("只支持连接 Codex 或 Claude Code。");
         (body.connected === false ? uninstall : install)(body.host, projectDir);
         return sendJson(response, 200, doctor(projectDir));
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/config") {
+        const analyzer = await analyzerConfig(projectDir);
+        return sendJson(response, 200, {
+          ...analyzer,
+          preferences: loadPreferences(projectDir)
+        });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/config") {
+        const body = await bodyJson(request);
+        const prefInput = body.preferences && typeof body.preferences === "object" ? body.preferences : body;
+        const hasPrefFields = ["menuBarIcon", "nativeNotifications", "shortcut"].some((key) => key in prefInput);
+        const hasAnalyzerFields = ["mode", "endpoint", "model", "apiKey", "timeoutMs"].some((key) => key in body);
+        if (hasAnalyzerFields && needsSelection) throw new Error("请先选择一个工作项目。");
+        const preferences = hasPrefFields ? savePreferences(projectDir, prefInput) : loadPreferences(projectDir);
+        const analyzer = hasAnalyzerFields ? await configureAnalyzer(projectDir, body) : await analyzerConfig(projectDir);
+        return sendJson(response, 200, { ...analyzer, preferences });
       }
 
       if (request.method === "GET" && url.pathname === "/api/analyzer") {
