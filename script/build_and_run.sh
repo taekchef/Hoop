@@ -27,10 +27,10 @@ cd "$ROOT_DIR"
 BUILD_DIR="$ROOT_DIR/.build/native"
 BUILD_BINARY="$BUILD_DIR/$APP_NAME"
 mkdir -p "$BUILD_DIR"
-/usr/bin/xcrun clang -fobjc-arc -fmodules -mmacosx-version-min=26.0 \
+/usr/bin/xcrun clang -fobjc-arc -fmodules -mmacosx-version-min="${HOOP_MACOS_MIN_VERSION:-14.0}" \
   -fmodules-cache-path="$BUILD_DIR/module-cache" \
   -isysroot "$(/usr/bin/xcrun --sdk macosx --show-sdk-path)" \
-  -framework AppKit -framework WebKit \
+  -framework AppKit -framework WebKit -framework Carbon \
   "$ROOT_DIR/macos/HoopCompanion.m" -o "$BUILD_BINARY"
 
 rm -rf "$APP_BUNDLE"

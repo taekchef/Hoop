@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -58,6 +59,57 @@ async function bodyJson(request, limit = 1_000_000) {
   }
   const text = Buffer.concat(chunks).toString("utf8").trim();
   return text ? JSON.parse(text) : {};
+}
+
+function runGit(projectDir, args) {
+  try {
+    return execFileSync("git", args, {
+      cwd: projectDir,
+      encoding: "utf8",
+      timeout: 1500,
+      maxBuffer: 256 * 1024,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+  } catch {
+    return "";
+  }
+}
+
+function readGitBranch(projectDir) {
+  return runGit(projectDir, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+}
+
+function readProjectDiff(projectDir, state) {
+  const branch = readGitBranch(projectDir);
+  let diff = runGit(projectDir, ["diff", "--no-color", "HEAD"]);
+  if (!diff) diff = runGit(projectDir, ["diff", "--no-color"]);
+  const maxBytes = 64 * 1024;
+  if (diff.length > maxBytes) diff = `${diff.slice(0, maxBytes)}\n... (diff truncated)`;
+  let numstat = runGit(projectDir, ["diff", "--numstat", "HEAD"]);
+  if (!numstat) numstat = runGit(projectDir, ["diff", "--numstat"]);
+  const files = numstat
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [add, del, ...rest] = line.split(/\t+/);
+      const filePath = rest.join("\t");
+      return {
+        path: filePath,
+        status: "M",
+        additions: Number.isFinite(Number(add)) ? Number(add) : 0,
+        deletions: Number.isFinite(Number(del)) ? Number(del) : 0
+      };
+    })
+    .filter((f) => f.path);
+  return {
+    branch,
+    files,
+    diff,
+    constraint: state?.pendingDecision?.humanDirection || state?.mission?.raw || "",
+    reason: state?.pendingDecision?.reasons?.[0] || state?.pendingDecision?.why || "",
+    sessionId: state?.session?.id || ""
+  };
 }
 
 function serveStatic(response, pathname) {
@@ -170,13 +222,17 @@ export function createHoopServer(options = {}) {
       if (request.method === "GET" && url.pathname === "/api/system") {
         const state = visibleState();
         return sendJson(response, 200, {
-          project: { name: path.basename(projectDir), path: projectDir, needsSelection },
+          project: { name: path.basename(projectDir), path: projectDir, branch: readGitBranch(projectDir), needsSelection },
           session: state.session,
           selection: { automatic: !pinnedSession, pending: taskStates().filter((s) => !s.muted && s.pendingDecision).length },
           integrations: doctor(projectDir),
           usage: usageReport(projectDir),
           observer: observer.status()
         });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/diff") {
+        return sendJson(response, 200, readProjectDiff(projectDir, visibleState()));
       }
 
       if (request.method === "GET" && url.pathname === "/api/projects") {
@@ -217,7 +273,9 @@ export function createHoopServer(options = {}) {
           id: s.session.id, title: s.session.title || s.mission.summary, host: s.session.host,
           updatedAt: s.observation.lastEventAt || s.updatedAt, pending: Boolean(s.pendingDecision && !s.muted),
           selected: pinnedSession && s.session.id === selectedSessionId, observing: !s.muted,
-          activity: activity(s), independent: s.observation.source === "codex-local"
+          activity: activity(s), independent: s.observation.source === "codex-local",
+          mission: s.mission.raw, constraints: s.mission.constraints,
+          trajectory: s.trajectory, pendingDecision: s.pendingDecision
         })));
       }
 
