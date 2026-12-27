@@ -1,0 +1,18 @@
+{
+  "id": "h-oscilloscope",
+  "name": "流派 H · 黑曜石矢量示波",
+  "school": "Obsidian · Vector",
+  "summary": "IDE 终端风格黑曜石示波器，用实时矢量波形直观映射任务对齐与方向偏离。",
+  "badge": "Obsidian · Vector",
+  "css": "skin.css",
+  "renderer": "renderer.js",
+  "compactSize": {
+    "width": 292,
+    "height": 62
+  },
+  "expandedWidth": 396,
+  "nativeGlass": {
+    "cornerRadius": 12,
+    "style": "regular"
+  }
+}

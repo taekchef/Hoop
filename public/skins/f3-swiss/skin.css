@@ -1,0 +1,189 @@
+/* Stream F3: Swiss Editorial Minimalist Ruler (Dieter Rams / Braun inspired) */
+.skin-f3-swiss {
+  width: 100%;
+  max-width: 384px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+
+.skin-f3-swiss[data-compact="true"] {
+  max-width: 276px;
+}
+
+.skin-f3-sheet {
+  background: #ffffff;
+  color: #1b1c1a;
+  border: 1px solid #1b1c1a;
+  border-radius: 6px;
+  padding: 16px;
+  box-shadow: 0 8px 20px rgba(27, 28, 26, 0.06);
+}
+
+.skin-f3-swiss[data-compact="true"] .skin-f3-sheet {
+  padding: 10px 12px;
+}
+
+.skin-f3-ruler {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.skin-f3-swiss[data-compact="true"] .skin-f3-ruler {
+  margin-bottom: 6px;
+}
+
+.skin-f3-bar {
+  width: 28px;
+  height: 5px;
+  background: #9f3c16;
+  flex: none;
+}
+
+.skin-f3-bar[data-state="aligned"],
+.skin-f3-bar[data-state="resolved"] {
+  background: #4e8a62;
+}
+
+.skin-f3-bar[data-state="dormant"],
+.skin-f3-bar[data-state="paused"],
+.skin-f3-bar[data-state="unknown"] {
+  background: #605e5b;
+}
+
+.skin-f3-code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #1b1c1a;
+  flex: none;
+}
+
+.skin-f3-rule-line {
+  flex: 1;
+  height: 1px;
+  background: #e4e2de;
+}
+
+.skin-f3-gear {
+  border: 0;
+  background: transparent;
+  color: #605e5b;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 1px 4px;
+}
+
+.skin-f3-gear:hover {
+  color: #1b1c1a;
+}
+
+.skin-f3-heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #1b1c1a;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skin-f3-swiss[data-compact="true"] .skin-f3-heading {
+  font-size: 13px;
+}
+
+.skin-f3-grid {
+  margin-top: 10px;
+  border-top: 1px solid #e4e2de;
+  border-bottom: 1px solid #e4e2de;
+  padding: 9px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.skin-f3-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skin-f3-key {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  color: #605e5b;
+  flex: none;
+}
+
+.skin-f3-key.is-accent {
+  color: #9f3c16;
+}
+
+.skin-f3-val {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #1b1c1a;
+  text-align: right;
+}
+
+.skin-f3-input {
+  width: 100%;
+  margin-top: 10px;
+  border: 1px solid #1b1c1a;
+  border-radius: 4px;
+  background: #fbf9f5;
+  color: #1b1c1a;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+
+.skin-f3-actions {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.skin-f3-btn {
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid #1b1c1a;
+  background: #ffffff;
+  color: #1b1c1a;
+}
+
+.skin-f3-btn:hover {
+  background: #f0eeea;
+}
+
+.skin-f3-btn.is-primary {
+  background: #9f3c16;
+  border-color: #9f3c16;
+  color: #ffffff;
+}
+
+.skin-f3-btn.is-primary:hover {
+  background: #bf542c;
+}
+
+.skin-f3-btn.is-ghost {
+  margin-right: auto;
+  border: 0;
+  color: #605e5b;
+  padding: 6px 2px;
+  font-size: 11px;
+}
+
+.skin-f3-btn.is-ghost:hover {
+  color: #1b1c1a;
+  background: transparent;
+}

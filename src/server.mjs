@@ -19,6 +19,7 @@ import { clearCompanion, writeCompanion } from "./core/companion.mjs";
 import { listStates, loadState, resolveProjectDir } from "./core/storage.mjs";
 import { doctor, install, uninstall } from "./integrations/install.mjs";
 import { createCodexObserver, discoverCodexProjects } from "./integrations/codex-observer.mjs";
+import { discoverSkins } from "./core/skins.mjs";
 import { usageReport } from "./core/usage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -61,10 +62,19 @@ async function bodyJson(request, limit = 1_000_000) {
 }
 
 function serveStatic(response, pathname) {
-  const requested = pathname === "/" ? "/overlay.html" : pathname;
-  const safePath = path.normalize(requested).replace(/^(\.\.[/\\])+/, "");
-  const file = path.join(publicDir, safePath);
-  if (!file.startsWith(publicDir)) return false;
+  const requested = pathname === "/" ? "/overlay.html"
+    : pathname === "/gallery" || pathname === "/gallery/" ? "/gallery.html"
+      : pathname;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(requested);
+  } catch {
+    return false;
+  }
+  if (decoded.includes("\0")) return false;
+  const safePath = path.normalize(decoded).replace(/^(\.\.[/\\])+/, "");
+  const file = path.resolve(publicDir, "." + (safePath.startsWith("/") ? safePath : "/" + safePath));
+  if (file !== publicDir && !file.startsWith(publicDir + path.sep)) return false;
   try {
     const stat = fs.statSync(file);
     if (!stat.isFile()) return false;
@@ -139,6 +149,10 @@ export function createHoopServer(options = {}) {
       if (request.method === "POST" && request.headers["content-type"] && !request.headers["content-type"].startsWith("application/json")) return sendJson(response, 415, { error: "请使用 JSON 提交。" });
       if (request.method === "GET" && url.pathname === "/api/state") {
         return sendJson(response, 200, visibleState());
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/skins") {
+        return sendJson(response, 200, discoverSkins(options.publicDir || publicDir));
       }
 
       if (request.method === "GET" && url.pathname === "/events") {

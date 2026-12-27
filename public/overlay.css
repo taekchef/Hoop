@@ -137,4 +137,6 @@ output:empty { margin: 0; }
 .native-glass .companion[data-compact="true"] .topbar { min-height: 60px; }
 @media (prefers-color-scheme: dark) { :root { --page: #22211f; --surface: #2b2a27; --text: #f1ede6; --muted: #b0a99e; --line: #44413b; --soft: #36342f; --accent: #e4a084; --accent-text: #36251e; --aligned: #a7b99f; --warning: #e2b878; --shadow: 0 24px 70px #0003, 0 2px 7px #0002; } }
 @media (max-width: 420px) { body { padding: 16px 12px; } .main-view, .panel { padding: 22px; max-height: calc(100dvh - 114px); } .native-glass body { padding: 0; } .native-glass .main-view, .native-glass .panel { max-height: calc(100dvh - 80px); } .actions button { padding: 11px 10px; } }
+.companion:has(> .skin-mount:not([hidden])) { background: transparent; border-color: transparent; box-shadow: none; overflow: visible; width: auto; }
+.skin-mount { display: flex; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } .hoop-ring[data-state="listening"] .ring-bearing { transform: rotate(28deg); } }

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hoop 多方案实机对比 · 12 强同屏画廊</title>
+  <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./gallery.css" />
+</head>
+<body>
+  <header class="gallery-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-title-wrap">
+          <h1 class="brand-title">Hoop 多方案实机对比</h1>
+          <span class="brand-sub">Multi-School Live Comparison Gallery</span>
+        </div>
+        <div class="live-status" id="liveBadge">
+          <span class="live-dot" id="liveDot"></span>
+          <span id="liveSummary">实时状态 · 4 个交互流派 + 12 强实拍</span>
+          <span class="live-pill" id="liveModePill">模拟</span>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="segmented" role="tablist" aria-label="共享状态切换" id="stateTabs">
+          <button class="seg-btn" data-state="live" role="tab" type="button">实时</button>
+          <button class="seg-btn" data-state="idle" role="tab" type="button">待机</button>
+          <button class="seg-btn" data-state="thinking" role="tab" type="button">检查中</button>
+          <button class="seg-btn" data-state="setup" role="tab" type="button">引导</button>
+          <button class="seg-btn is-active" data-state="drift" role="tab" type="button">方向差异</button>
+          <button class="seg-btn" data-state="drift-input" role="tab" type="button">偏离输入</button>
+          <button class="seg-btn" data-state="resolved" role="tab" type="button">已解决</button>
+        </div>
+
+        <div class="segmented" aria-label="紧凑与展开切换" id="densityGroup">
+          <button class="seg-btn" data-density="compact" type="button">紧凑</button>
+          <button class="seg-btn is-active" data-density="expanded" type="button">展开</button>
+        </div>
+
+        <div class="segmented" aria-label="视图筛选" id="viewGroup">
+          <button class="seg-btn is-active" data-view="all" type="button">全部</button>
+          <button class="seg-btn" data-view="skins" type="button">交互皮肤</button>
+          <button class="seg-btn" data-view="competing" type="button">12 强实拍</button>
+        </div>
+
+        <button class="icon-toggle" id="wallpaperToggle" type="button" title="切换桌面壁纸明暗" aria-label="切换桌面壁纸明暗">
+          <span id="wallpaperLabel">深色壁纸</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="gallery-main">
+    <section class="gallery-section" id="liveSkinsSection" aria-labelledby="liveSkinsHeading">
+      <div class="section-head">
+        <div>
+          <h2 id="liveSkinsHeading">实时交互皮肤对比</h2>
+          <p class="section-desc">所有注册在 <code>public/skins/*</code> 的插件皮肤在隔离容器内同步渲染当前状态，可直接点击卡片内决策按钮或打开实机窗口。</p>
+        </div>
+        <span class="section-meta" id="skinCountMeta">正在加载皮肤注册表…</span>
+      </div>
+      <div class="skins-grid" id="skinsGrid"></div>
+    </section>
+
+    <section class="gallery-section" id="competingSection" aria-labelledby="competingHeading">
+      <div class="section-head">
+        <div>
+          <h2 id="competingHeading">12 强竞品实机对比矩阵（PR #22 – #33）</h2>
+          <p class="section-desc">汇总全部 12 路竞品设计方案的 2× Retina 实拍图，随顶部状态栏一键同步切换对应态；缺失某态时自动回退至最近态并标注。</p>
+        </div>
+        <span class="section-meta" id="competingStateMeta">当前对照状态：方向差异 (drift)</span>
+      </div>
+      <div class="competing-grid" id="competingGrid"></div>
+    </section>
+  </main>
+
+  <div class="gallery-toast" id="galleryToast" role="status" hidden></div>
+  <script type="module" src="./gallery.js"></script>
+</body>
+</html>

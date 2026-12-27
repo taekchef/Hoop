@@ -1,0 +1,18 @@
+{
+  "id": "c1-op1",
+  "name": "流派 C1 · 精密桌面仪器",
+  "school": "Anodized · OLED",
+  "summary": "OP-1 阳极氧化铝机身搭配高对比深色 OLED 视窗与微动机械键帽。",
+  "badge": "Anodized · OLED",
+  "css": "skin.css",
+  "renderer": "renderer.js",
+  "compactSize": {
+    "width": 284,
+    "height": 64
+  },
+  "expandedWidth": 392,
+  "nativeGlass": {
+    "cornerRadius": 14,
+    "style": "regular"
+  }
+}
