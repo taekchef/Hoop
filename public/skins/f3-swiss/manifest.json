@@ -1,0 +1,18 @@
+{
+  "id": "f3-swiss",
+  "name": "流派 F3 · 瑞士排版极简标尺",
+  "school": "Swiss · Braun",
+  "summary": "受瑞士国际主义排版与 Dieter Rams 标尺启发的高对比栅格，零装饰直达决策。",
+  "badge": "Swiss · Braun",
+  "css": "skin.css",
+  "renderer": "renderer.js",
+  "compactSize": {
+    "width": 276,
+    "height": 58
+  },
+  "expandedWidth": 384,
+  "nativeGlass": {
+    "cornerRadius": 8,
+    "style": "regular"
+  }
+}

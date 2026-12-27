@@ -24,15 +24,20 @@
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property(strong) NSPanel *window;
 @property(strong) WKWebView *webView;
+@property(strong) NSGlassEffectView *glassView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
 @property(copy) NSString *rootDir;
 @property(copy) NSString *projectDir;
 @property(copy) NSString *nodePath;
+@property(copy) NSString *selectedSkin;
 @property(strong) NSURL *serverURL;
 @property(strong) NSStatusItem *statusItem;
 @property(strong) NSMenuItem *pauseItem;
 @property(strong) NSMenuItem *visibilityItem;
+@property(strong) NSMenu *skinMenu;
+@property CGFloat minSkinWidth;
+@property CGFloat minSkinHeight;
 @property BOOL loadedHoop;
 @property BOOL terminating;
 @property BOOL needsSelection;
@@ -64,6 +69,11 @@
   NSString *initialProject = [self option:@"--project"] ?: savedProject;
   self.needsSelection = !(initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject]);
   self.projectDir = initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject] ? initialProject : NSHomeDirectory();
+  NSString *savedSkin = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopSelectedSkin"];
+  NSString *initialSkin = [self option:@"--skin"] ?: savedSkin;
+  self.selectedSkin = initialSkin.length ? initialSkin : @"default";
+  self.minSkinWidth = 280;
+  self.minSkinHeight = 76;
   [self makeStatusItem];
   [self makeWindow];
   [self startServer];
@@ -90,9 +100,45 @@
   self.visibilityItem = [menu addItemWithTitle:@"隐藏小窗" action:@selector(toggleVisibility:) keyEquivalent:@""];
   [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","];
   self.pauseItem = [menu addItemWithTitle:@"暂停观察" action:@selector(toggleObservation:) keyEquivalent:@""];
+  NSMenuItem *skinItem = [[NSMenuItem alloc] initWithTitle:@"皮肤流派" action:nil keyEquivalent:@""];
+  self.skinMenu = [[NSMenu alloc] initWithTitle:@"皮肤流派"];
+  [self populateSkinMenu:@[
+    @{ @"id": @"default", @"name": @"默认流派 · 温润毛玻璃" },
+    @{ @"id": @"c1-op1", @"name": @"流派 C1 · 精密桌面仪器" },
+    @{ @"id": @"h-oscilloscope", @"name": @"流派 H · 黑曜石矢量示波" },
+    @{ @"id": @"f3-swiss", @"name": @"流派 F3 · 瑞士排版极简标尺" }
+  ]];
+  skinItem.submenu = self.skinMenu;
+  [menu addItem:skinItem];
   [menu addItem:NSMenuItem.separatorItem];
   [menu addItemWithTitle:@"退出 Hoop" action:@selector(terminate:) keyEquivalent:@"q"];
   self.statusItem.menu = menu;
+}
+
+- (void)populateSkinMenu:(NSArray<NSDictionary *> *)skins {
+  [self.skinMenu removeAllItems];
+  for (NSDictionary *skin in skins) {
+    NSString *skinId = [skin[@"id"] isKindOfClass:NSString.class] ? skin[@"id"] : nil;
+    NSString *skinName = [skin[@"name"] isKindOfClass:NSString.class] ? skin[@"name"] : skinId;
+    if (!skinId.length) continue;
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:skinName action:@selector(selectSkin:) keyEquivalent:@""];
+    item.target = self;
+    item.representedObject = skinId;
+    item.state = [skinId isEqualToString:self.selectedSkin] ? NSControlStateValueOn : NSControlStateValueOff;
+    [self.skinMenu addItem:item];
+  }
+}
+
+- (void)selectSkin:(NSMenuItem *)sender {
+  NSString *skinId = [sender.representedObject isKindOfClass:NSString.class] ? sender.representedObject : @"default";
+  self.selectedSkin = skinId;
+  [NSUserDefaults.standardUserDefaults setObject:skinId forKey:@"HoopSelectedSkin"];
+  for (NSMenuItem *item in self.skinMenu.itemArray) {
+    item.state = [item.representedObject isEqualToString:skinId] ? NSControlStateValueOn : NSControlStateValueOff;
+  }
+  NSData *data = [NSJSONSerialization dataWithJSONObject:@[skinId] options:0 error:nil];
+  NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+  [self.webView evaluateJavaScript:[NSString stringWithFormat:@"window.hoopSelectSkin?.(%@[0])", json] completionHandler:nil];
 }
 
 - (void)toggleVisibility:(id)sender {
@@ -141,6 +187,7 @@
   configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
   [configuration.userContentController addScriptMessageHandler:self name:@"projectPicker"];
   [configuration.userContentController addScriptMessageHandler:self name:@"resize"];
+  [configuration.userContentController addScriptMessageHandler:self name:@"skinConfig"];
   [configuration.userContentController addScriptMessageHandler:self name:@"quit"];
   [configuration.userContentController addScriptMessageHandler:self name:@"projectSelected"];
   [configuration.userContentController addScriptMessageHandler:self name:@"status"];
@@ -161,6 +208,7 @@
   glassView.style = NSGlassEffectViewStyleRegular;
   self.webView.frame = glassView.bounds;
   glassView.contentView = self.webView;
+  self.glassView = glassView;
   [rootView addSubview:glassView];
   HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
     NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
@@ -260,12 +308,45 @@
     self.pauseItem.title = [message.body[@"observing"] boolValue] ? @"暂停观察" : @"继续观察";
     return;
   }
+  if ([message.name isEqualToString:@"skinConfig"]) {
+    if (![message.body isKindOfClass:NSDictionary.class]) return;
+    NSString *skinId = [message.body[@"id"] isKindOfClass:NSString.class] ? message.body[@"id"] : nil;
+    if (skinId.length) {
+      self.selectedSkin = skinId;
+      [NSUserDefaults.standardUserDefaults setObject:skinId forKey:@"HoopSelectedSkin"];
+    }
+    if ([message.body[@"cornerRadius"] isKindOfClass:NSNumber.class]) {
+      CGFloat radius = MAX(0, MIN(36, [message.body[@"cornerRadius"] doubleValue]));
+      self.glassView.cornerRadius = radius;
+    }
+    if ([message.body[@"compactWidth"] isKindOfClass:NSNumber.class]) {
+      self.minSkinWidth = MAX(196, MIN(520, [message.body[@"compactWidth"] doubleValue] + 16));
+    }
+    if ([message.body[@"compactHeight"] isKindOfClass:NSNumber.class]) {
+      self.minSkinHeight = MAX(56, MIN(240, [message.body[@"compactHeight"] doubleValue] + 16));
+    }
+    self.window.minSize = NSMakeSize(self.minSkinWidth, self.minSkinHeight);
+    if ([message.body[@"skins"] isKindOfClass:NSArray.class] && [message.body[@"skins"] count] > 0) {
+      [self populateSkinMenu:message.body[@"skins"]];
+    } else {
+      for (NSMenuItem *item in self.skinMenu.itemArray) {
+        item.state = [item.representedObject isEqualToString:self.selectedSkin] ? NSControlStateValueOn : NSControlStateValueOff;
+      }
+    }
+    return;
+  }
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
+    if ([message.body[@"cornerRadius"] isKindOfClass:NSNumber.class]) {
+      CGFloat radius = MAX(0, MIN(36, [message.body[@"cornerRadius"] doubleValue]));
+      self.glassView.cornerRadius = radius;
+    }
+    CGFloat minWidth = self.minSkinWidth > 0 ? self.minSkinWidth : 280;
+    CGFloat minHeight = self.minSkinHeight > 0 ? self.minSkinHeight : 76;
     CGFloat height = [message.body[@"height"] doubleValue] + 16;
-    CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
+    CGFloat width = MAX(minWidth, MIN(520, [message.body[@"width"] doubleValue] + 16));
     NSRect frame = self.window.frame;
-    height = MAX(76, MIN(676, height));
+    height = MAX(minHeight, MIN(676, height));
     height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
     frame.origin.y += frame.size.height - height;
     frame.origin.x += frame.size.width - width;
@@ -320,7 +401,8 @@
   for (NSUInteger index = 0; index + 1 < lines.count; index++) {
     NSString *value = [lines[index] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (self.loadedHoop || ![value hasPrefix:@"http://"]) continue;
-    NSURL *url = [NSURL URLWithString:[value stringByAppendingString:@"?native=1"]];
+    NSString *skinParam = [self.selectedSkin stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet] ?: @"default";
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?native=1&skin=%@", value, skinParam]];
     if (![url.host isEqualToString:@"127.0.0.1"] || !url.port) continue;
     self.serverURL = url;
     self.loadedHoop = YES;

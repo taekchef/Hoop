@@ -11,10 +11,12 @@
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./overlay.css" />
+  <link id="skinStylesheet" rel="stylesheet" href="./skins/default/skin.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
+  <main class="companion" id="companion" data-compact="true" data-skin="default" aria-label="Hoop 任务方向">
+    <div id="skinMount" class="skin-mount" hidden></div>
+    <header class="topbar" id="defaultTopbar">
       <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
         <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
           <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
@@ -66,6 +68,7 @@
       <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
       <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
       <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
+      <label class="settings-entry"><span>外观流派<small id="skinSummary">默认流派 · 温润毛玻璃</small></span><select id="skinSelect" aria-label="外观流派" style="width:auto;min-height:32px;padding:4px 8px;font-size:12px;"></select></label>
       <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
         <p class="field-note" id="usageDetails"></p>
         <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>

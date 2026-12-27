@@ -1,0 +1,17 @@
+{
+  "id": "default",
+  "name": "默认流派 · 温润毛玻璃",
+  "school": "Glass · Alabaster",
+  "summary": "Hoop 基线温润毛玻璃浮窗，保留经典同心圆状态环与极简决策卡片。",
+  "badge": "Glass · Alabaster",
+  "css": "skin.css",
+  "compactSize": {
+    "width": 264,
+    "height": 60
+  },
+  "expandedWidth": 384,
+  "nativeGlass": {
+    "cornerRadius": 20,
+    "style": "regular"
+  }
+}

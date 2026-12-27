@@ -58,7 +58,8 @@ function help() {
 Hoop ${VERSION} — a lightweight direction layer for coding agents
 
 Usage:
-  hoop overlay                      Start the lightweight Mini Hoop companion
+  hoop overlay [--skin <id> | --gallery]
+                                    Start Mini Hoop or open the multi-school gallery
   hoop serve [--port 4317]          Start the local server without opening a window
   hoop intent "<your direction>"     Capture a task direction
   hoop check --direction "<path>"    Check an agent direction
@@ -84,14 +85,20 @@ Then integrate into a project:
 async function runWeb(mode) {
   const port = Number(parseFlag(rest, "--port", process.env.HOOP_PORT || 4317));
   const host = String(parseFlag(rest, "--host", "127.0.0.1"));
+  const gallery = hasFlag(rest, "--gallery");
+  const skin = String(parseFlag(rest, "--skin", "") || "").trim();
   const started = await startServer({ port, host, projectDir: projectDir(), surface: mode, needsSelection: hasFlag(rest, "--setup") });
-  const url = started.url;
-  const label = mode === "overlay" ? "Mini Hoop" : "companion";
+  const targetUrl = gallery
+    ? `${started.url}/gallery`
+    : skin
+      ? `${started.url}/?skin=${encodeURIComponent(skin)}`
+      : started.url;
+  const label = gallery ? "Hoop Comparison Gallery" : mode === "overlay" ? "Mini Hoop" : "companion";
   print(`\n  ◌ ${label} is running\n`);
-  print(`  ${url}`);
+  print(`  ${targetUrl}`);
   print(`  project: ${started.projectDir}`);
   print("  Press Ctrl+C to stop.\n");
-  if (mode === "overlay") openBrowser(url, { appMode: true });
+  if (mode === "overlay") openBrowser(targetUrl, { appMode: !gallery });
   const shutdown = () => {
     started.server.close(() => process.exit(0));
     started.server.closeAllConnections();
