@@ -1,17 +1,15 @@
 #import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
 #import <WebKit/WebKit.h>
+
+static const UInt32 kHoopHotKeySignature = 'HOOP';
+static const UInt32 kHoopHotKeyOptionSpace = 1;
+static const UInt32 kHoopHotKeyCmdShiftH = 2;
+static const CGFloat kHoopPaletteWidth = 640.0;
+static const CGFloat kHoopPaletteHeight = 500.0;
 
 @interface WKWebView (HoopTransparent)
 - (void)_setDrawsBackground:(BOOL)drawsBackground;
-@end
-
-@interface HoopDragView : NSView
-@end
-
-@implementation HoopDragView
-- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)mouseDown:(NSEvent *)event { [self.window performWindowDragWithEvent:event]; }
-- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor]; }
 @end
 
 @interface HoopPanel : NSPanel
@@ -21,8 +19,20 @@
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+@interface HoopToastClickView : NSView
+@property(copy) dispatch_block_t onClick;
+@end
+@implementation HoopToastClickView
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (void)mouseDown:(NSEvent *)event {
+  if (self.onClick) self.onClick();
+}
+@end
+
 @interface HoopAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property(strong) NSPanel *window;
+@property(strong) NSPanel *driftToastPanel;
+@property(strong) NSTimer *driftToastTimer;
 @property(strong) WKWebView *webView;
 @property(strong) NSTask *server;
 @property(strong) NSMutableString *outputBuffer;
@@ -33,21 +43,45 @@
 @property(strong) NSStatusItem *statusItem;
 @property(strong) NSMenuItem *pauseItem;
 @property(strong) NSMenuItem *visibilityItem;
+@property(copy) NSString *lastNotifiedAttentionId;
+@property BOOL driftAlertEnabled;
 @property BOOL loadedHoop;
 @property BOOL terminating;
 @property BOOL needsSelection;
+@property EventHotKeyRef optionSpaceHotKey;
+@property EventHotKeyRef cmdShiftHHotKey;
+@property EventHandlerRef hotKeyHandler;
+- (void)togglePalette:(id)sender;
 @end
+
+static OSStatus HoopHotKeyCallback(EventHandlerCallRef nextHandler, EventRef eventRef, void *userData) {
+  HoopAppDelegate *delegate = (__bridge HoopAppDelegate *)userData;
+  if (!delegate) return noErr;
+  EventHotKeyID hotKeyID;
+  if (GetEventParameter(eventRef, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hotKeyID), NULL, &hotKeyID) == noErr) {
+    if (hotKeyID.signature == kHoopHotKeySignature &&
+        (hotKeyID.id == kHoopHotKeyOptionSpace || hotKeyID.id == kHoopHotKeyCmdShiftH)) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [delegate togglePalette:nil];
+      });
+    }
+  }
+  return noErr;
+}
 
 @implementation HoopAppDelegate
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
   [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+  self.driftAlertEnabled = YES;
+
   NSMenu *menu = [NSMenu new];
   NSMenuItem *applicationItem = [NSMenuItem new];
   NSMenu *applicationMenu = [NSMenu new];
   [applicationMenu addItemWithTitle:@"退出 Hoop" action:@selector(terminate:) keyEquivalent:@"q"];
   applicationItem.submenu = applicationMenu;
   [menu addItem:applicationItem];
+
   NSMenuItem *editItem = [NSMenuItem new];
   NSMenu *editMenu = [[NSMenu alloc] initWithTitle:@"编辑"];
   [editMenu addItemWithTitle:@"撤销" action:@selector(undo:) keyEquivalent:@"z"];
@@ -56,16 +90,20 @@
   [editMenu addItemWithTitle:@"复制" action:@selector(copy:) keyEquivalent:@"c"];
   [editMenu addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
   [editMenu addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
-  editItem.submenu = editMenu; [menu addItem:editItem];
+  editItem.submenu = editMenu;
+  [menu addItem:editItem];
   NSApp.mainMenu = menu;
+
   self.rootDir = [self option:@"--root"] ?: [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"hoop"];
   self.nodePath = [self option:@"--node"] ?: [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"node"];
   NSString *savedProject = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopSelectedProject"];
   NSString *initialProject = [self option:@"--project"] ?: savedProject;
   self.needsSelection = !(initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject]);
   self.projectDir = initialProject.length && [NSFileManager.defaultManager fileExistsAtPath:initialProject] ? initialProject : NSHomeDirectory();
+
   [self makeStatusItem];
   [self makeWindow];
+  [self registerGlobalHotKeys];
   [self startServer];
 }
 
@@ -73,49 +111,122 @@
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
   self.terminating = YES;
+  [self unregisterGlobalHotKeys];
+  [self dismissDriftToast];
   [self.server terminate];
 }
 
+- (void)registerGlobalHotKeys {
+  EventTypeSpec eventType;
+  eventType.eventClass = kEventClassKeyboard;
+  eventType.eventKind = kEventHotKeyPressed;
+  InstallApplicationEventHandler(&HoopHotKeyCallback, 1, &eventType, (__bridge void *)self, &_hotKeyHandler);
+
+  EventHotKeyID optSpaceId = { kHoopHotKeySignature, kHoopHotKeyOptionSpace };
+  RegisterEventHotKey(kVK_Space, optionKey, optSpaceId, GetApplicationEventTarget(), 0, &_optionSpaceHotKey);
+
+  EventHotKeyID cmdShiftHId = { kHoopHotKeySignature, kHoopHotKeyCmdShiftH };
+  RegisterEventHotKey(kVK_ANSI_H, cmdKey | shiftKey, cmdShiftHId, GetApplicationEventTarget(), 0, &_cmdShiftHHotKey);
+}
+
+- (void)unregisterGlobalHotKeys {
+  if (self.optionSpaceHotKey) {
+    UnregisterEventHotKey(self.optionSpaceHotKey);
+    self.optionSpaceHotKey = NULL;
+  }
+  if (self.cmdShiftHHotKey) {
+    UnregisterEventHotKey(self.cmdShiftHHotKey);
+    self.cmdShiftHHotKey = NULL;
+  }
+  if (self.hotKeyHandler) {
+    RemoveEventHandler(self.hotKeyHandler);
+    self.hotKeyHandler = NULL;
+  }
+}
+
 - (BOOL)windowShouldClose:(NSWindow *)sender {
-  [sender orderOut:nil];
-  self.visibilityItem.title = @"显示 Hoop";
+  [self hidePalette];
   return NO;
+}
+
+- (void)windowDidResignKey:(NSNotification *)notification {
+  if (notification.object != self.window) return;
+  if (self.window.attachedSheet != nil) return;
+  [self hidePalette];
 }
 
 - (void)makeStatusItem {
   self.statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
   self.statusItem.button.image = [NSImage imageWithSystemSymbolName:@"circle.dotted.circle" accessibilityDescription:@"Hoop"];
-  self.statusItem.button.toolTip = @"Hoop · 正在启动";
+  self.statusItem.button.toolTip = @"Hoop · Zero-UI 待机中（按 ⌥Space / ⌘⇧H 唤起）";
   NSMenu *menu = [NSMenu new];
-  self.visibilityItem = [menu addItemWithTitle:@"隐藏小窗" action:@selector(toggleVisibility:) keyEquivalent:@""];
-  [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","];
+  self.visibilityItem = [menu addItemWithTitle:@"唤起命令面板 (⌥Space / ⌘⇧H)" action:@selector(togglePalette:) keyEquivalent:@""];
+  [menu addItemWithTitle:@"查看变更 Diff (⌘3)" action:@selector(openDiff:) keyEquivalent:@""];
+  [menu addItemWithTitle:@"偏好设置…" action:@selector(openSettings:) keyEquivalent:@","];
   self.pauseItem = [menu addItemWithTitle:@"暂停观察" action:@selector(toggleObservation:) keyEquivalent:@""];
   [menu addItem:NSMenuItem.separatorItem];
   [menu addItemWithTitle:@"退出 Hoop" action:@selector(terminate:) keyEquivalent:@"q"];
   self.statusItem.menu = menu;
 }
 
-- (void)toggleVisibility:(id)sender {
-  if (self.window.visible) [self.window orderOut:nil]; else [self.window orderFront:nil];
-  self.visibilityItem.title = self.window.visible ? @"隐藏小窗" : @"显示 Hoop";
+- (NSScreen *)activeScreen {
+  NSPoint pointer = NSEvent.mouseLocation;
+  for (NSScreen *candidate in NSScreen.screens) {
+    if (NSPointInRect(pointer, candidate.frame)) return candidate;
+  }
+  return NSScreen.mainScreen ?: NSScreen.screens.firstObject;
+}
+
+- (void)placeCenteredOnActiveScreen:(NSWindow *)window {
+  NSScreen *screen = [self activeScreen];
+  if (!screen) return;
+  NSRect visible = screen.visibleFrame;
+  NSRect frame = window.frame;
+  CGFloat x = NSMidX(visible) - frame.size.width / 2.0;
+  CGFloat y = NSMaxY(visible) - frame.size.height - round(visible.size.height * 0.16);
+  y = MAX(NSMinY(visible) + 24.0, MIN(y, NSMaxY(visible) - frame.size.height - 24.0));
+  [window setFrameOrigin:NSMakePoint(round(x), round(y))];
+}
+
+- (void)showPaletteWithAction:(NSString *)action {
+  [self dismissDriftToast];
+  [self placeCenteredOnActiveScreen:self.window];
+  [self.window orderFrontRegardless];
+  [self.window makeKeyWindow];
+  self.visibilityItem.title = @"隐藏命令面板 (Esc)";
+  if (action.length) {
+    NSString *js = [NSString stringWithFormat:@"window.hoopNativeAction?.('%@')", action];
+    [self.webView evaluateJavaScript:js completionHandler:nil];
+  }
+}
+
+- (void)hidePalette {
+  [self.window orderOut:nil];
+  self.visibilityItem.title = @"唤起命令面板 (⌥Space / ⌘⇧H)";
+}
+
+- (void)togglePalette:(id)sender {
+  if (self.window.visible) {
+    [self hidePalette];
+  } else {
+    [self showPaletteWithAction:@"summon"];
+  }
 }
 
 - (void)openSettings:(id)sender {
-  [self.window orderFront:nil];
-  self.visibilityItem.title = @"隐藏小窗";
-  [self.webView evaluateJavaScript:@"window.hoopNativeAction?.('settings')" completionHandler:nil];
+  [self showPaletteWithAction:@"settings"];
+}
+
+- (void)openDiff:(id)sender {
+  [self showPaletteWithAction:@"diff"];
 }
 
 - (void)toggleObservation:(id)sender {
   [self.webView evaluateJavaScript:@"window.hoopNativeAction?.('pause')" completionHandler:nil];
 }
 
-- (void)windowDidMove:(NSNotification *)notification {
-  [NSUserDefaults.standardUserDefaults setObject:NSStringFromPoint(NSMakePoint(NSMaxX(self.window.frame), NSMaxY(self.window.frame))) forKey:@"HoopTopRight"];
-}
-
 - (void)makeWindow {
-  NSSize size = NSMakeSize(280, 76);
+  NSSize size = NSMakeSize(kHoopPaletteWidth, kHoopPaletteHeight);
   self.window = [[HoopPanel alloc]
     initWithContentRect:NSMakeRect(0, 0, size.width, size.height)
     styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
@@ -124,29 +235,33 @@
   self.window.title = @"Hoop";
   self.window.backgroundColor = NSColor.clearColor;
   self.window.opaque = NO;
-  self.window.hasShadow = NO;
-  self.window.movableByWindowBackground = YES;
+  self.window.hasShadow = YES;
+  self.window.movableByWindowBackground = NO;
   self.window.floatingPanel = YES;
+  self.window.hidesOnDeactivate = NO;
   self.window.level = NSFloatingWindowLevel;
-  self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  self.window.minSize = NSMakeSize(280, 76);
+  self.window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
+  self.window.minSize = NSMakeSize(kHoopPaletteWidth, 420);
   self.window.delegate = self;
 
   NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
   rootView.wantsLayer = YES;
   rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
-  NSRect glassFrame = NSInsetRect(rootView.bounds, 8, 8);
+  NSRect glassFrame = rootView.bounds;
 
   WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
   configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
   [configuration.userContentController addScriptMessageHandler:self name:@"projectPicker"];
   [configuration.userContentController addScriptMessageHandler:self name:@"resize"];
+  [configuration.userContentController addScriptMessageHandler:self name:@"hide"];
+  [configuration.userContentController addScriptMessageHandler:self name:@"preferences"];
   [configuration.userContentController addScriptMessageHandler:self name:@"quit"];
   [configuration.userContentController addScriptMessageHandler:self name:@"projectSelected"];
   [configuration.userContentController addScriptMessageHandler:self name:@"status"];
   [configuration.userContentController addScriptMessageHandler:self name:@"restart"];
   [configuration.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"clipboard"];
-  self.webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, glassFrame.size.width, glassFrame.size.height) configuration:configuration];
+
+  self.webView = [[WKWebView alloc] initWithFrame:glassFrame configuration:configuration];
   self.webView.navigationDelegate = self;
   self.webView.underPageBackgroundColor = NSColor.clearColor;
   if ([self.webView respondsToSelector:@selector(_setDrawsBackground:)]) {
@@ -155,50 +270,110 @@
   self.webView.wantsLayer = YES;
   self.webView.layer.backgroundColor = NSColor.clearColor.CGColor;
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
-  glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  glassView.cornerRadius = 20;
-  glassView.style = NSGlassEffectViewStyleRegular;
-  self.webView.frame = glassView.bounds;
-  glassView.contentView = self.webView;
-  [rootView addSubview:glassView];
-  HoopDragView *dragView = [[HoopDragView alloc] initWithFrame:NSMakeRect(
-    NSMinX(glassFrame), NSMaxY(glassFrame) - 8, glassFrame.size.width, 8)];
-  dragView.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  [rootView addSubview:dragView positioned:NSWindowAbove relativeTo:glassView];
-  self.window.contentView = rootView;
 
-  [self showLoadingState];
-  NSString *savedPosition = [NSUserDefaults.standardUserDefaults stringForKey:@"HoopTopRight"];
-  NSPoint topRight = savedPosition ? NSPointFromString(savedPosition) : NSZeroPoint;
-  BOOL restored = NO;
-  for (NSScreen *screen in NSScreen.screens) {
-    if (savedPosition && NSPointInRect(NSMakePoint(topRight.x - 1, topRight.y - 1), screen.visibleFrame)) {
-      [self.window setFrameTopLeftPoint:NSMakePoint(MAX(NSMinX(screen.visibleFrame), topRight.x - size.width), topRight.y)];
-      restored = YES; break;
-    }
+  if (@available(macOS 26.0, *)) {
+    NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
+    glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    glassView.cornerRadius = 14;
+    glassView.style = NSGlassEffectViewStyleRegular;
+    self.webView.frame = glassView.bounds;
+    glassView.contentView = self.webView;
+    [rootView addSubview:glassView];
+  } else {
+    NSVisualEffectView *fallbackView = [[NSVisualEffectView alloc] initWithFrame:glassFrame];
+    fallbackView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    fallbackView.material = NSVisualEffectMaterialHUDWindow;
+    fallbackView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    fallbackView.state = NSVisualEffectStateActive;
+    fallbackView.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+    fallbackView.wantsLayer = YES;
+    fallbackView.layer.cornerRadius = 14;
+    fallbackView.layer.masksToBounds = YES;
+    self.webView.frame = fallbackView.bounds;
+    [fallbackView addSubview:self.webView];
+    [rootView addSubview:fallbackView];
   }
-  if (!restored) [self placeAtTopRight:self.window];
-  [self.window orderFront:nil];
+
+  self.window.contentView = rootView;
+  [self showLoadingState];
+  [self placeCenteredOnActiveScreen:self.window];
+  // Zero-UI on startup: panel stays hidden until invoked via global hotkey or menu bar.
 }
 
-- (void)placeAtTopRight:(NSWindow *)window {
-  NSPoint pointer = NSEvent.mouseLocation;
-  NSScreen *screen = NSScreen.mainScreen;
-  for (NSScreen *candidate in NSScreen.screens) {
-    if (NSPointInRect(pointer, candidate.frame)) {
-      screen = candidate;
-      break;
-    }
+- (void)showDriftToastWithTitle:(NSString *)title {
+  if (!self.driftAlertEnabled || self.window.visible) return;
+  [self dismissDriftToast];
+
+  NSSize toastSize = NSMakeSize(360, 66);
+  NSPanel *toast = [[NSPanel alloc]
+    initWithContentRect:NSMakeRect(0, 0, toastSize.width, toastSize.height)
+    styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+    backing:NSBackingStoreBuffered
+    defer:NO];
+  toast.backgroundColor = NSColor.clearColor;
+  toast.opaque = NO;
+  toast.hasShadow = YES;
+  toast.floatingPanel = YES;
+  toast.level = NSFloatingWindowLevel;
+  toast.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
+
+  NSVisualEffectView *bg = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, toastSize.width, toastSize.height)];
+  bg.material = NSVisualEffectMaterialHUDWindow;
+  bg.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+  bg.state = NSVisualEffectStateActive;
+  bg.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+  bg.wantsLayer = YES;
+  bg.layer.cornerRadius = 12;
+  bg.layer.masksToBounds = YES;
+  bg.layer.borderWidth = 1.0;
+  bg.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.12].CGColor;
+
+  NSView *accent = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 3, toastSize.height)];
+  accent.wantsLayer = YES;
+  accent.layer.backgroundColor = [NSColor colorWithRed:0.961 green:0.620 blue:0.043 alpha:1.0].CGColor;
+  [bg addSubview:accent];
+
+  NSTextField *titleField = [NSTextField labelWithString:title.length ? title : @"检测到方向偏航"];
+  titleField.frame = NSMakeRect(16, 36, toastSize.width - 28, 18);
+  titleField.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightSemibold];
+  titleField.textColor = [NSColor colorWithRed:0.961 green:0.620 blue:0.043 alpha:1.0];
+  [bg addSubview:titleField];
+
+  NSTextField *hintField = [NSTextField labelWithString:@"按 ⌥Space / ⌘⇧H 唤起 Hoop 命令面板"];
+  hintField.frame = NSMakeRect(16, 14, toastSize.width - 28, 18);
+  hintField.font = [NSFont systemFontOfSize:11.5 weight:NSFontWeightRegular];
+  hintField.textColor = [NSColor colorWithWhite:1.0 alpha:0.72];
+  [bg addSubview:hintField];
+
+  __weak typeof(self) weakSelf = self;
+  HoopToastClickView *clickOverlay = [[HoopToastClickView alloc] initWithFrame:bg.bounds];
+  clickOverlay.onClick = ^{
+    [weakSelf showPaletteWithAction:@"summon"];
+  };
+  [bg addSubview:clickOverlay];
+  toast.contentView = bg;
+
+  NSScreen *screen = [self activeScreen];
+  if (screen) {
+    NSRect visible = screen.visibleFrame;
+    [toast setFrameOrigin:NSMakePoint(NSMaxX(visible) - toastSize.width - 20, NSMaxY(visible) - toastSize.height - 20)];
   }
-  if (!screen) return;
-  NSRect visible = screen.visibleFrame;
-  NSRect frame = window.frame;
-  [window setFrameOrigin:NSMakePoint(NSMaxX(visible) - frame.size.width - 22, NSMaxY(visible) - frame.size.height - 22)];
+  self.driftToastPanel = toast;
+  [toast orderFrontRegardless];
+  self.driftToastTimer = [NSTimer scheduledTimerWithTimeInterval:5.0 repeats:NO block:^(NSTimer *timer) {
+    [weakSelf dismissDriftToast];
+  }];
+}
+
+- (void)dismissDriftToast {
+  [self.driftToastTimer invalidate];
+  self.driftToastTimer = nil;
+  [self.driftToastPanel orderOut:nil];
+  self.driftToastPanel = nil;
 }
 
 - (void)showLoadingState {
-  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:18px;background:transparent;color:CanvasText;font:12px -apple-system}</style>正在启动 Hoop…" baseURL:nil];
+  [self.webView loadHTMLString:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:20px;background:transparent;color:rgba(255,255,255,.8);font:13px -apple-system}</style>正在启动 Hoop 命令面板…" baseURL:nil];
 }
 
 - (NSString *)option:(NSString *)name {
@@ -246,6 +421,13 @@
   if ([message.name isEqualToString:@"restart"] && !self.server.running) { [self showLoadingState]; [self startServer]; return; }
   if (!local) return;
   if ([message.name isEqualToString:@"quit"]) { [NSApp terminate:nil]; return; }
+  if ([message.name isEqualToString:@"hide"]) { [self hidePalette]; return; }
+  if ([message.name isEqualToString:@"preferences"]) {
+    if ([message.body isKindOfClass:NSDictionary.class] && message.body[@"driftAlert"] != nil) {
+      self.driftAlertEnabled = [message.body[@"driftAlert"] boolValue];
+    }
+    return;
+  }
   if ([message.name isEqualToString:@"projectSelected"]) {
     if (![message.body isKindOfClass:NSString.class]) return;
     self.projectDir = message.body;
@@ -255,26 +437,30 @@
   }
   if ([message.name isEqualToString:@"status"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
-    self.statusItem.button.toolTip = [@"Hoop · " stringByAppendingString:message.body[@"title"] ?: @""];
-    self.statusItem.button.title = [message.body[@"attention"] boolValue] ? @" ·" : @"";
+    NSString *title = message.body[@"title"] ?: @"";
+    BOOL attention = [message.body[@"attention"] boolValue];
+    NSString *attentionId = [message.body[@"attentionId"] isKindOfClass:NSString.class] ? message.body[@"attentionId"] : @"";
+    if (message.body[@"driftAlert"] != nil) {
+      self.driftAlertEnabled = [message.body[@"driftAlert"] boolValue];
+    }
+    self.statusItem.button.toolTip = [@"Hoop · " stringByAppendingString:title];
+    self.statusItem.button.title = attention ? @" ·" : @"";
     self.pauseItem.title = [message.body[@"observing"] boolValue] ? @"暂停观察" : @"继续观察";
+    if (attention && attentionId.length && ![attentionId isEqualToString:self.lastNotifiedAttentionId]) {
+      self.lastNotifiedAttentionId = attentionId;
+      [self showDriftToastWithTitle:title];
+    }
     return;
   }
   if ([message.name isEqualToString:@"resize"]) {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
-    CGFloat height = [message.body[@"height"] doubleValue] + 16;
-    CGFloat width = MAX(280, MIN(400, [message.body[@"width"] doubleValue] + 16));
+    CGFloat width = MAX(kHoopPaletteWidth, MIN(680.0, [message.body[@"width"] doubleValue] ?: kHoopPaletteWidth));
+    CGFloat height = MAX(420.0, MIN(560.0, [message.body[@"height"] doubleValue] ?: kHoopPaletteHeight));
     NSRect frame = self.window.frame;
-    height = MAX(76, MIN(676, height));
-    height = MIN(height, self.window.screen.visibleFrame.size.height - 40);
-    frame.origin.y += frame.size.height - height;
-    frame.origin.x += frame.size.width - width;
     frame.size.width = width;
     frame.size.height = height;
-    NSRect visible = self.window.screen.visibleFrame;
-    frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - width));
-    frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - height));
     [self.window setFrame:frame display:YES animate:NO];
+    [self placeCenteredOnActiveScreen:self.window];
     return;
   }
   if (![message.name isEqualToString:@"projectPicker"]) return;
@@ -298,7 +484,8 @@
 
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message replyHandler:(void (^)(id, NSString *))replyHandler {
   if (!message.frameInfo.mainFrame || ![message.frameInfo.securityOrigin.host isEqualToString:@"127.0.0.1"] || message.frameInfo.securityOrigin.port != self.serverURL.port.integerValue || ![message.body isKindOfClass:NSString.class] || [message.body length] > 4000) {
-    replyHandler(nil, @"无法复制这段内容。"); return;
+    replyHandler(nil, @"无法复制这段内容。");
+    return;
   }
   [NSPasteboard.generalPasteboard clearContents];
   BOOL copied = [NSPasteboard.generalPasteboard setString:message.body forType:NSPasteboardTypeString];
@@ -332,8 +519,7 @@
   NSString *escaped = [[[message stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
     stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
     stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
-  NSRect frame = self.window.frame; frame.origin.y += frame.size.height - 220; frame.size.height = 220; [self.window setFrame:frame display:YES];
-  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='light dark'><style>body{margin:0;padding:24px;background:transparent;color:CanvasText;font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.7;line-height:1.6}button{padding:8px 14px;font:inherit;cursor:pointer}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
+  NSString *html = [NSString stringWithFormat:@"<!doctype html><meta name='color-scheme' content='dark'><style>body{margin:0;padding:24px;background:transparent;color:rgba(255,255,255,.9);font:13px -apple-system}strong{display:block;margin-bottom:8px}p{opacity:.7;line-height:1.6}button{padding:8px 14px;font:inherit;cursor:pointer;border-radius:7px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);color:#fff}</style><strong>Hoop 服务已停止</strong><p>%@</p><button onclick=\"window.webkit.messageHandlers.restart.postMessage({})\">重新连接</button>", escaped];
   [self.webView loadHTMLString:html baseURL:nil];
 }
 
