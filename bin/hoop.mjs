@@ -9,6 +9,7 @@ import { doctor, install, uninstall } from "../src/integrations/install.mjs";
 import { runHook } from "../src/hooks.mjs";
 import { runMcpServer } from "../src/mcp.mjs";
 import { startServer } from "../src/server.mjs";
+import { runTui } from "../src/tui/index.mjs";
 
 const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const args = process.argv.slice(2);
@@ -58,6 +59,8 @@ function help() {
 Hoop ${VERSION} — a lightweight direction layer for coding agents
 
 Usage:
+  hoop tui [--demo] [--url <url>] [--port 4317] [--no-notify] [--once]
+                                    Start the terminal TUI dashboard
   hoop overlay                      Start the lightweight Mini Hoop companion
   hoop serve [--port 4317]          Start the local server without opening a window
   hoop intent "<your direction>"     Capture a task direction
@@ -107,6 +110,8 @@ try {
     print(VERSION);
   } else if (["overlay", "serve"].includes(command)) {
     await runWeb(command);
+  } else if (command === "tui") {
+    await runTui(rest);
   } else if (command === "intent") {
     const prompt = rest.filter((part) => !part.startsWith("--") && part !== parseFlag(rest, "--project")).join(" ");
     if (!prompt) throw new Error("Provide the direction text after `hoop intent`.");
