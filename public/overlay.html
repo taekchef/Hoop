@@ -3,107 +3,396 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f3ed" />
-  <meta name="description" content="Hoop 对照你的要求和 Codex 的公开回复，在明确分歧出现时提醒。" />
-  <title>Hoop</title>
-  <script>if (new URLSearchParams(location.search).has("native")) document.documentElement.classList.add("native-glass");</script>
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#141518" />
+  <meta name="description" content="Hoop 屏幕边缘停靠侧滑工作台：对照你的原话与编程助手的实际改动，在明确偏航时克制提醒。" />
+  <title>Hoop · 侧滑工作台</title>
+  <script>
+    if (new URLSearchParams(location.search).has("native")) {
+      document.documentElement.classList.add("native-glass");
+    }
+  </script>
   <link rel="icon" href="./hoop-mark.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
-  <main class="companion" id="companion" data-compact="true" aria-label="Hoop 任务方向">
-    <header class="topbar">
-      <button class="status-button" id="statusButton" aria-expanded="false" aria-controls="mainView">
-        <svg class="hoop-ring" id="directionRing" data-state="unknown" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <circle class="ring-human" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-54 16 16)" />
-          <g class="ring-bearing"><circle class="ring-agent" cx="16" cy="16" r="8" pathLength="100" transform="rotate(-54 16 16)" /></g>
-          <g class="ring-pause"><path d="M14 13v6m4-6v6" /></g>
-          <g class="ring-alert"><path d="M16 12.5v4" /><circle cx="16" cy="19" r=".7" /></g>
-          <g class="ring-pending"><circle cx="16" cy="16" r="1.6" /></g>
-          <path class="ring-confirm" d="m12.5 16 2.3 2.3 4.7-4.6" />
-        </svg>
-        <span><strong id="statusTitle">正在连接 Hoop</strong><small id="contextLabel">读取当前项目</small></span>
-      </button>
-      <button class="icon-button" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false">
-        <!-- Lucide Settings, ISC; see THIRD_PARTY_NOTICES.md. -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-      </button>
-    </header>
-    <div id="mainView" class="main-view" hidden>
-      <section id="setupView" hidden>
-        <h1>连接 Codex</h1>
-        <p class="intro">选择项目，连接一个用于检查的模型。</p>
-        <div class="setup-row"><span>工作项目</span><button id="chooseProject"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></button></div>
-        <div class="setup-row"><span>检查模型</span><button id="setupModel"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></button></div>
-        <p class="privacy">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
-        <button class="primary wide" id="startObserver">连接模型并开始</button>
-      </section>
-      <section id="taskView" hidden>
-        <div class="section-label"><span id="taskHost">当前任务</span><button class="text-button" id="sessionsButton">观察任务</button></div>
-        <h2 class="task-status" id="taskStatus" aria-live="polite"></h2>
-        <p class="status-detail" id="statusDetail" role="status"></p>
-        <button class="text-button" id="connectModel" hidden>连接检查模型</button>
-        <button class="text-button" id="retryCheck" hidden>重新检查这条回复</button>
-        <button class="text-button" id="resumeTask" hidden>继续观察此任务</button>
-        <div id="directionCard" class="direction-card" hidden>
-          <p class="difference" id="difference"></p>
-          <details class="evidence-disclosure" id="decisionEvidence"><summary>两边的原话</summary>
-            <div class="evidence"><span class="eyebrow">你的要求</span><blockquote id="humanDirection"></blockquote></div>
-            <div class="evidence"><span class="eyebrow">助手的回复</span><blockquote id="agentDirection"></blockquote></div>
-          </details>
-          <div class="actions"><button class="primary" data-decision="stay">保持原方向</button><button class="secondary" data-decision="compare">先比较两种方案</button></div>
-          <button class="text-button ignore" data-decision="ignore">这次忽略</button>
+  <div class="drawer-shell" id="drawerShell" data-edge="right" data-height="full" data-expanded="false" data-pinned="false" data-state="dormant">
+    <!-- Collapsed 6px Edge-Docked Companion Rail (12px transparent hit target) -->
+    <button
+      type="button"
+      class="edge-rail"
+      id="edgeRail"
+      aria-label="展开 Hoop 侧滑工作台"
+      aria-controls="drawer"
+      aria-expanded="false"
+      title="展开 Hoop 工作台"
+    >
+      <span class="rail-track" aria-hidden="true">
+        <span class="rail-indicator" id="railIndicator"></span>
+      </span>
+    </button>
+
+    <!-- Expanded 380px Edge-Docked Slide-Over Workbench Drawer -->
+    <aside class="drawer" id="drawer" aria-label="Hoop 边缘停靠侧滑工作台">
+      <!-- 1) Compact Header Bar -->
+      <header class="drawer-header">
+        <div class="header-left">
+          <button
+            type="button"
+            class="session-selector"
+            id="sessionSelector"
+            aria-label="切换监控会话"
+            aria-controls="sessionsPanel"
+            title="切换当前监控会话"
+          >
+            <span class="ring-wrap" aria-hidden="true">
+              <svg class="hoop-ring" id="directionRing" data-state="dormant" viewBox="0 0 24 24" width="16" height="16">
+                <circle class="ring-human" cx="12" cy="12" r="8.2" pathLength="100" transform="rotate(-54 12 12)" />
+                <circle class="ring-agent" cx="12" cy="12" r="4.4" pathLength="100" transform="rotate(-54 12 12)" />
+              </svg>
+            </span>
+            <span class="session-title" id="statusTitle">Hoop · Codex CLI</span>
+            <svg class="icon-chevron" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <span class="status-badge" id="statusBadge" data-state="dormant">静默</span>
         </div>
-        <section id="receipt" class="receipt" hidden aria-live="polite"><strong id="receiptTitle"></strong><p id="receiptDetail"></p><details id="receiptGuidance" hidden><summary>查看纠正内容</summary><p id="confirmedGuidance"></p></details><button class="text-button" id="copyAgain" hidden>复制纠正内容</button></section>
-        <div class="task-footer"><button class="text-button" id="quickPause">暂停观察</button><span id="lastSeen"></span><button class="text-button" id="collapseButton">收起</button></div>
+
+        <div class="header-actions" role="toolbar" aria-label="工作台布局控制">
+          <button type="button" class="icon-btn" id="dockEdgeButton" aria-label="切换左/右边缘停靠" title="切换左/右边缘停靠">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.35" />
+              <line class="dock-bar" x1="10.2" y1="2.5" x2="10.2" y2="13.5" stroke="currentColor" stroke-width="1.35" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="heightModeButton" aria-label="切换全高/半高模式" title="切换全高 / 半高">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M8 2.5v11M5.5 5 8 2.5 10.5 5M5.5 11 8 13.5 10.5 11" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="pinButton" aria-label="钉住或自动收起" aria-pressed="false" title="自动收起（点击钉住）">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M5.5 2.5h5l-.8 4.2 2 1.8v1H4.3v-1l2-1.8-.8-4.2ZM8 9.5v4" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="settingsButton" aria-label="设置" aria-controls="settingsPanel" aria-expanded="false" title="设置与配置">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.35" />
+              <path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="collapseButton" aria-label="收起为 6px 边条" title="收起（Esc）">
+            <svg class="collapse-chevron" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M6.2 3.8 10.4 8l-4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 2) Scrollable Main Workbench Body -->
+      <div class="drawer-body" id="mainView">
+        <!-- Initial Setup View (preserves '连接 Codex' invariant) -->
+        <section class="setup-view" id="setupView" hidden>
+          <div class="card glass-card">
+            <div class="card-head">
+              <h1>连接 Codex</h1>
+              <span class="mono-tag">SETUP</span>
+            </div>
+            <p class="muted-copy">选择工作项目，并连接一个用于方向对照的检查模型。</p>
+            <div class="setup-list">
+              <button type="button" class="setup-row" id="chooseProject">
+                <span class="setup-key">工作项目</span>
+                <span class="setup-val"><strong id="setupProject">选择项目</strong><span aria-hidden="true">›</span></span>
+              </button>
+              <button type="button" class="setup-row" id="setupModel">
+                <span class="setup-key">检查模型</span>
+                <span class="setup-val"><strong id="setupModelSummary">连接模型</strong><span aria-hidden="true">›</span></span>
+              </button>
+            </div>
+            <p class="privacy-note">开始后，仅将所选项目的有限消息摘录发给你连接的模型。不读取内部推理、工具输出或源码文件。</p>
+            <button type="button" class="btn-primary full-width" id="startObserver">连接模型并开始</button>
+          </div>
+        </section>
+
+        <!-- Active Task Workbench View -->
+        <div class="task-view" id="taskView">
+          <!-- Context / Session Meta Line -->
+          <div class="meta-strip">
+            <span class="meta-host" id="taskHost">hoop-runtime · Codex CLI</span>
+            <span class="meta-right">
+              <span class="mono-meta" id="lastSeen">刚刚更新</span>
+              <button type="button" class="text-btn" id="sessionsButton">会话</button>
+            </span>
+          </div>
+
+          <!-- Utility Status Notice (shown on error/offline/paused/unconfigured) -->
+          <section class="notice-card" id="statusNotice" hidden aria-live="polite">
+            <div class="notice-text">
+              <strong id="taskStatus"></strong>
+              <p id="statusDetail" role="status"></p>
+            </div>
+            <div class="notice-actions">
+              <button type="button" class="btn-secondary small" id="connectModel" hidden>连接检查模型</button>
+              <button type="button" class="btn-secondary small" id="retryCheck" hidden>重新检查</button>
+              <button type="button" class="btn-secondary small" id="resumeTask" hidden>继续观察</button>
+            </div>
+          </section>
+
+          <!-- Section A: Direction Anchor Card ('方向锚点') -->
+          <section class="card glass-card anchor-card" id="anchorCard">
+            <div class="section-head">
+              <div class="section-title-group">
+                <svg class="section-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3" />
+                  <polygon points="10.4,5.6 8.8,8.8 5.6,10.4 7.2,7.2" fill="currentColor" />
+                </svg>
+                <h2>方向锚点</h2>
+              </div>
+              <div class="section-head-right">
+                <button type="button" class="text-btn subtle" id="editAnchorButton" title="编辑或重新锚定方向">编辑</button>
+                <span class="mono-tag">ANCHOR</span>
+              </div>
+            </div>
+            <p class="anchor-text" id="anchorText">等待任务方向锚点…</p>
+            <div class="constraint-chips" id="anchorConstraints" hidden></div>
+            <form class="anchor-edit-form" id="anchorEditForm" hidden>
+              <textarea id="anchorEditInput" rows="3" placeholder="输入清晰的方向锚点与边界约束…"></textarea>
+              <div class="anchor-edit-actions">
+                <button type="button" class="btn-ghost small" id="cancelAnchorEdit">取消</button>
+                <button type="submit" class="btn-primary small">更新锚点</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- Section B: Unabridged Comparison Block ('原话 vs 实际改动') -->
+          <section class="comparison-section" id="comparisonSection">
+            <div class="section-head outside">
+              <div class="section-title-group">
+                <svg class="section-icon" id="comparisonIcon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path d="M2.5 5.5h11M10.5 3l3 2.5-3 2.5M13.5 10.5h-11M5.5 8l-3 2.5 3 2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <h2>原话 vs 实际改动</h2>
+              </div>
+              <span class="mono-tag" id="comparisonTag">ON TRACK</span>
+            </div>
+
+            <!-- Top Panel: '你的原话' (never truncated) -->
+            <div class="card glass-card compare-card compare-human">
+              <div class="compare-label">你的原话</div>
+              <div class="quote-rail">
+                <p class="compare-copy" id="humanDirection">—</p>
+              </div>
+            </div>
+
+            <!-- Bottom Panel: 'Agent 实际改动' (amber 2px left accent on drift/fork, never truncated) -->
+            <div class="card glass-card compare-card compare-agent" id="agentCompareCard" data-drift="false">
+              <div class="compare-head">
+                <span class="compare-label" id="agentCompareLabel">Agent 实际改动</span>
+                <span class="mono-tag" id="agentCompareTag">对齐中</span>
+              </div>
+              <p class="compare-copy" id="agentDirection">—</p>
+              <p class="compare-reason" id="difference" hidden></p>
+              <div class="decision-actions" id="directionActions" hidden>
+                <button type="button" class="btn-primary small" data-decision="stay">保持原方向</button>
+                <button type="button" class="btn-secondary small" data-decision="compare">比较两种方案</button>
+                <button type="button" class="text-btn subtle" data-decision="ignore">忽略</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Delivery Receipt -->
+          <section class="card glass-card receipt-card" id="receipt" hidden aria-live="polite">
+            <div class="receipt-head">
+              <strong id="receiptTitle"></strong>
+              <button type="button" class="text-btn" id="copyAgain" hidden>复制</button>
+            </div>
+            <p class="muted-copy" id="receiptDetail"></p>
+            <details class="receipt-details" id="receiptGuidance" hidden>
+              <summary>查看完整纠偏内容</summary>
+              <p id="confirmedGuidance"></p>
+            </details>
+          </section>
+
+          <!-- Section C: Recent Activity Timeline ('最近动作时间线') -->
+          <section class="timeline-section" id="timelineSection">
+            <div class="section-head outside">
+              <div class="section-title-group">
+                <svg class="section-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path d="M2.5 11.5 6 7.5l3 2.5 4.5-5.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <h2>最近动作时间线</h2>
+              </div>
+              <span class="mono-tag" id="timelineCount">0 STEPS</span>
+            </div>
+            <div class="card glass-card timeline-card" id="timelineList" role="list"></div>
+          </section>
+
+          <div class="workbench-foot-strip">
+            <button type="button" class="text-btn subtle" id="quickPause">暂停观察</button>
+            <span class="mono-meta" id="contextLabel"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3) Sticky Bottom Steering Composer & History ('纠偏指令') -->
+      <footer class="steering-footer" id="steeringFooter">
+        <div class="section-head compact">
+          <div class="section-title-group">
+            <svg class="section-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+              <circle cx="5.5" cy="4.5" r="1.4" fill="currentColor" />
+              <circle cx="10.5" cy="8" r="1.4" fill="currentColor" />
+              <circle cx="6.5" cy="11.5" r="1.4" fill="currentColor" />
+            </svg>
+            <h2>纠偏指令</h2>
+          </div>
+          <span class="mono-tag">STEER</span>
+        </div>
+
+        <textarea
+          class="steering-input"
+          id="steeringInput"
+          rows="3"
+          placeholder="输入纠偏指令，约束 Agent 回到原定边界…"
+          aria-label="纠偏指令输入框"
+        ></textarea>
+
+        <div class="composer-bar">
+          <div class="quick-chips" id="quickChips"></div>
+          <button type="button" class="btn-send" id="sendSteeringButton">
+            <span>发送纠偏</span>
+            <kbd>⌘↵</kbd>
+          </button>
+        </div>
+
+        <div class="history-block" id="steeringHistorySection">
+          <div class="history-label">最近纠偏记录</div>
+          <div class="history-list" id="steeringHistoryList"></div>
+        </div>
+      </footer>
+
+      <!-- 4) Slide-over Sub-panels -->
+      <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
+        <header class="panel-heading">
+          <h1 id="settingsTitle">设置</h1>
+          <button type="button" class="text-btn" data-close>完成</button>
+        </header>
+        <div class="panel-scroll">
+          <button type="button" class="settings-entry" id="projectEntry">
+            <span>观察项目<strong id="projectSummary"></strong></span>
+            <span class="entry-action">更换</span>
+          </button>
+          <label class="settings-entry">
+            <span>自动观察此项目<small id="observerSummary">尚未开始</small></span>
+            <input id="observerToggle" type="checkbox" role="switch" />
+          </label>
+          <label class="settings-entry">
+            <span>偏航时自动滑出工作台<small>关闭后仅在 6px 边条显示琥珀提示线</small></span>
+            <input id="autoExpandDriftToggle" type="checkbox" role="switch" checked />
+          </label>
+          <button type="button" class="settings-entry" id="tasksEntry">
+            <span>观察任务<small>切换监控会话、单独暂停或继续</small></span>
+            <span class="entry-action">管理</span>
+          </button>
+          <button type="button" class="settings-entry" id="analyzerEntry">
+            <span>检查模型<small id="analyzerSummary">尚未连接</small></span>
+            <span class="entry-action">更改</span>
+          </button>
+          <details class="usage-settings">
+            <summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
+            <p class="field-note" id="usageDetails"></p>
+            <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
+            <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
+          </details>
+          <details class="advanced">
+            <summary>数据与隐私</summary>
+            <p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p>
+            <p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p>
+          </details>
+          <button type="button" class="text-btn quit-button" id="quitNative" hidden>退出 Hoop</button>
+        </div>
       </section>
-    </div>
-    <section class="panel" id="settingsPanel" hidden aria-labelledby="settingsTitle">
-      <header class="panel-heading"><h1 id="settingsTitle">设置</h1><button class="text-button" data-close>完成</button></header>
-      <button class="settings-entry" id="projectEntry"><span>观察项目<strong id="projectSummary"></strong></span><span>更换</span></button>
-      <label class="settings-entry"><span>自动观察此项目<small id="observerSummary">尚未开始</small></span><input id="observerToggle" type="checkbox" role="switch" /></label>
-      <button class="settings-entry" id="tasksEntry"><span>观察任务<small>识别任务、单独暂停或继续</small></span><span>管理</span></button>
-      <button class="settings-entry" id="analyzerEntry"><span>检查模型<small id="analyzerSummary">尚未连接</small></span><span>更改</span></button>
-      <details class="usage-settings"><summary>用量与费用 <span id="usageSummary">今日尚未检查</span></summary>
-        <p class="field-note" id="usageDetails"></p>
-        <p class="field-note">Hoop 免费，模型费用由服务商收取。这里只统计当前项目；测试、失败请求也计入次数。</p>
-        <a class="inline-link" href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noreferrer">查看 DeepSeek 当前价格 ↗</a>
-      </details>
-      <details class="advanced"><summary>数据与隐私</summary><p>只观察你开启的项目和任务。摘录发送给你配置的模型服务商，使用自己的密钥付费。Hoop 没有账号、不上传到 Hoop 服务器。</p><p>项目中的 .hoop 文件夹保存有限摘录、用量与决定。暂停会停止读取和检查。模型判断不能代替代码审查。</p></details>
-      <button class="text-button quit-button" id="quitNative" hidden>退出 Hoop</button>
-    </section>
-    <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
-      <header class="panel-heading"><h1 id="projectTitle">观察项目</h1><button class="text-button" data-close>取消</button></header>
-      <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
-      <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
-      <button type="button" id="nativePicker" class="secondary wide" hidden>选择其他文件夹…</button>
-      <form id="projectForm"><details id="projectPathDetails"><summary>填写文件夹路径</summary><label>项目文件夹<input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" /></label><button class="primary wide" type="submit">使用这个项目</button></details><output id="projectError" role="status"></output></form>
-    </section>
-    <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
-      <header class="panel-heading"><h1 id="analyzerTitle">连接检查模型</h1><button class="text-button" data-close>返回</button></header>
-      <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
-      <form id="analyzerForm">
-        <label>模型服务<select id="modelProvider"><option value="deepseek">DeepSeek Flash</option><option value="custom">其他兼容接口</option></select></label>
-        <div id="customModel" hidden><label>接口地址<input id="analyzerEndpoint" type="url" required spellcheck="false" /></label><label>模型名称<input id="analyzerModel" required spellcheck="false" /></label></div>
-        <label>API 密钥<input id="analyzerKey" type="password" autocomplete="off" /></label>
-        <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
-        <p class="field-note" id="keyStorage"></p>
-        <output id="analyzerStatus" role="status"></output>
-        <button class="primary wide" id="saveModel" type="submit">连接并保存</button>
-        <p class="setup-footnote">连接测试使用固定示例。</p>
-      </form>
-    </section>
-    <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
-      <header class="panel-heading"><h1 id="sessionsTitle">观察任务</h1><button class="text-button" data-close>返回</button></header>
-      <p class="panel-intro" id="sessionsScope"></p>
-      <button class="settings-entry" id="followTasks"><span>自动跟随<small>优先显示有提醒的任务，其次是正在工作的任务</small></span><span id="followState"></span></button>
-      <label class="session-search">查找任务<input id="sessionSearch" type="search" placeholder="输入 Codex 中的任务名称" autocomplete="off" /></label>
-      <div id="sessionList"></div>
-    </section>
-    <div class="toast" id="toast" role="status" hidden></div>
-  </main>
+
+      <section class="panel" id="projectPanel" hidden aria-labelledby="projectTitle">
+        <header class="panel-heading">
+          <h1 id="projectTitle">观察项目</h1>
+          <button type="button" class="text-btn" data-close>取消</button>
+        </header>
+        <div class="panel-scroll">
+          <p class="panel-intro">选择你正在 Codex 里使用的项目。</p>
+          <div id="recentProjects" aria-label="最近的 Codex 项目"></div>
+          <button type="button" id="nativePicker" class="btn-secondary full-width" hidden>选择其他文件夹…</button>
+          <form id="projectForm" class="panel-form">
+            <details id="projectPathDetails">
+              <summary>填写文件夹路径</summary>
+              <label class="field-label">项目文件夹
+                <input id="projectPath" required autocomplete="off" spellcheck="false" placeholder="项目文件夹的完整路径" />
+              </label>
+              <button class="btn-primary full-width" type="submit">使用这个项目</button>
+            </details>
+            <output id="projectError" role="status"></output>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel" id="analyzerPanel" hidden aria-labelledby="analyzerTitle">
+        <header class="panel-heading">
+          <h1 id="analyzerTitle">连接检查模型</h1>
+          <button type="button" class="text-btn" data-close>返回</button>
+        </header>
+        <div class="panel-scroll">
+          <p class="panel-intro" id="modelScope">使用你自己的模型密钥，按实际用量向服务商付费。</p>
+          <form id="analyzerForm" class="panel-form">
+            <label class="field-label">模型服务
+              <select id="modelProvider">
+                <option value="deepseek">DeepSeek Flash</option>
+                <option value="custom">其他兼容接口</option>
+              </select>
+            </label>
+            <div id="customModel" hidden>
+              <label class="field-label">接口地址
+                <input id="analyzerEndpoint" type="url" required spellcheck="false" />
+              </label>
+              <label class="field-label">模型名称
+                <input id="analyzerModel" required spellcheck="false" />
+              </label>
+            </div>
+            <label class="field-label">API 密钥
+              <input id="analyzerKey" type="password" autocomplete="off" />
+            </label>
+            <a class="inline-link" id="keyHelp" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 获取密钥 ↗</a>
+            <p class="field-note" id="keyStorage"></p>
+            <output id="analyzerStatus" role="status"></output>
+            <button class="btn-primary full-width" id="saveModel" type="submit">连接并保存</button>
+            <p class="setup-footnote">连接测试使用固定示例。</p>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel" id="sessionsPanel" hidden aria-labelledby="sessionsTitle">
+        <header class="panel-heading">
+          <h1 id="sessionsTitle">监控会话</h1>
+          <button type="button" class="text-btn" data-close>返回</button>
+        </header>
+        <div class="panel-scroll">
+          <p class="panel-intro" id="sessionsScope"></p>
+          <button type="button" class="settings-entry" id="followTasks">
+            <span>自动跟随<small>优先显示有偏航提醒的任务，其次是正在工作的任务</small></span>
+            <span class="entry-action" id="followState"></span>
+          </button>
+          <label class="field-label session-search">查找会话
+            <input id="sessionSearch" type="search" placeholder="输入 Codex / Claude / MCP 会话名称" autocomplete="off" />
+          </label>
+          <div id="sessionList"></div>
+        </div>
+      </section>
+
+      <div class="toast" id="toast" role="status" hidden></div>
+    </aside>
+  </div>
+
   <script type="module" src="./overlay.js"></script>
 </body>
 </html>
