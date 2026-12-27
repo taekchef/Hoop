@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Hoop Inspector — 方向检查器</title>
+  <link rel="icon" href="/hoop-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/inspector.css">
+</head>
+<body>
+  <div class="desktop-stage" id="desktopStage">
+    <main class="inspector-shell" id="inspectorShell" data-state="idle">
+      <!-- Top Navigation Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-group">
+            <svg class="brand-ring" id="brandRing" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="360" stroke-dasharray="295 65" transform="rotate(-55 12 12)"/>
+              <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" pathLength="360" stroke-dasharray="280 80" transform="rotate(125 12 12)"/>
+            </svg>
+            <div class="brand-title-wrap">
+              <h1 class="brand-title">Hoop Inspector</h1>
+            </div>
+          </div>
+          <div class="status-badge" id="statusBadge" data-state="idle" role="status" aria-live="polite">
+            <span class="status-dot" id="statusDot"></span>
+            <span class="status-text" id="statusText">Idle</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <nav class="segmented-tabs" aria-label="视图切换">
+            <button type="button" class="tab-btn is-active" id="tabInspector" data-tab="inspector" aria-pressed="true">
+              检查器 Inspector
+            </button>
+            <button type="button" class="tab-btn" id="tabSettings" data-tab="settings" aria-pressed="false">
+              设置 Settings
+            </button>
+          </nav>
+
+          <div class="menubar-indicator" id="menubarIndicator" title="菜单栏常驻模式 · 平时 0 像素遮挡">
+            <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.2"/>
+              <line x1="1.5" y1="5.5" x2="14.5" y2="5.5" stroke="currentColor" stroke-width="1.2"/>
+              <circle cx="11.8" cy="4" r="0.8" fill="currentColor"/>
+            </svg>
+            <span id="menubarModeLabel">菜单栏模式</span>
+          </div>
+
+          <button type="button" class="icon-btn" id="pinWindowBtn" title="固定为独立窗口 / 恢复弹出面板" hidden>
+            <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M5.5 2.5h5l-.8 4 2.3 2v1H8.6v4l-.6 1-.6-1v-4H4v-1l2.3-2-.8-4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Inspector Workspace View -->
+      <section class="workspace-view" id="inspectorView">
+        <!-- Left Sidebar: Active Sessions + Timeline -->
+        <aside class="sidebar">
+          <div class="sidebar-section sessions-section">
+            <div class="sidebar-header">
+              <div class="sidebar-title">活跃会话</div>
+              <div class="sidebar-subtitle" id="sessionCountLabel">0 个会话</div>
+            </div>
+            <div class="session-list" id="sessionList" role="listbox" aria-label="活跃会话列表"></div>
+          </div>
+
+          <div class="sidebar-section timeline-section">
+            <div class="section-eyebrow">对齐时间线 TIMELINE</div>
+            <ol class="timeline-list" id="timelineList"></ol>
+          </div>
+        </aside>
+
+        <!-- Main Column: Split-Pane Comparison + Bottom Steering Dock -->
+        <div class="main-column">
+          <div class="split-pane" id="splitPane">
+            <!-- Left Pane: User Constraint -->
+            <article class="pane pane-constraint">
+              <div class="pane-header">
+                <span class="section-eyebrow">用户原话约束 · USER CONSTRAINT</span>
+                <span class="mono-meta" id="constraintTime">--:--</span>
+              </div>
+
+              <blockquote class="quote-card" id="constraintQuote">
+                等待捕获当前项目的用户任务与约束原话…
+              </blockquote>
+
+              <div class="boundaries-block">
+                <div class="sub-label">锁定边界 · Locked Boundaries</div>
+                <ul class="boundaries-list" id="boundariesList"></ul>
+              </div>
+            </article>
+
+            <!-- Right Pane: Agent Action & File Diff -->
+            <article class="pane pane-action">
+              <div class="pane-header">
+                <span class="section-eyebrow">AGENT 行动与 DIFF</span>
+                <span class="mono-meta file-tag" id="primaryFileTag">—</span>
+              </div>
+
+              <p class="action-summary" id="actionSummary">
+                当前未检测到高影响偏航操作，Agent 正在按任务约束推进。
+              </p>
+
+              <div class="file-chips" id="fileChips" hidden></div>
+
+              <div class="diff-card" id="diffCard">
+                <div class="diff-header">
+                  <span class="mono-path" id="diffFileName">暂无文件变更 Diff</span>
+                  <span class="mono-stats" id="diffStats"></span>
+                </div>
+                <div class="diff-body" id="diffBody"></div>
+              </div>
+
+              <div class="semantic-callout" id="semanticCallout" data-kind="aligned">
+                <span class="callout-dot" aria-hidden="true"></span>
+                <p class="callout-text" id="calloutText">未发现偏离用户原话约束的操作。</p>
+              </div>
+            </article>
+          </div>
+
+          <!-- Bottom Steering Command Dock -->
+          <div class="steering-dock" id="steeringDock">
+            <div class="dock-header">
+              <label class="section-eyebrow" for="steeringNote">纠偏指挥 · STEERING COMMAND</label>
+              <span class="mono-meta" id="steeringHint">可编辑草稿 · ⌘↵ 复制纠偏指令</span>
+            </div>
+            <textarea
+              id="steeringNote"
+              class="steering-textarea"
+              rows="2"
+              placeholder="输入或微调要发送给 Agent 的纠偏指令…"
+            ></textarea>
+            <div class="dock-actions">
+              <button type="button" class="btn btn-primary" id="copySteeringBtn">
+                <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="5" y="5" width="8.5" height="8.5" rx="1.5" stroke="currentColor" stroke-width="1.25"/>
+                  <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" stroke="currentColor" stroke-width="1.25"/>
+                </svg>
+                <span id="copySteeringLabel">复制纠偏指令</span>
+              </button>
+
+              <div class="dock-actions-right">
+                <button type="button" class="btn btn-ghost" id="pauseWatchBtn">
+                  暂停监控
+                </button>
+                <button type="button" class="btn btn-secondary" id="approveAllowBtn">
+                  放行并允许
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Flat Two-Column Settings View -->
+      <section class="settings-view" id="settingsView" hidden>
+        <div class="settings-grid">
+          <!-- Left Column: Menu Bar & Native Alerts + Watched Hosts -->
+          <div class="settings-col">
+            <!-- Card 1: Menu Bar & Native Alerts -->
+            <div class="settings-card">
+              <div class="card-header">
+                <h2 class="card-title">菜单栏与原生通知</h2>
+                <span class="card-subtitle">Menu Bar &amp; Native Alerts</span>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <div class="setting-label">菜单栏图标与偏航角标</div>
+                  <div class="setting-desc">平时 0 像素桌面遮挡，仅在 macOS 菜单栏显示几何圆环与琥珀色偏航角标</div>
+                </div>
+                <button
+                  type="button"
+                  class="switch-btn"
+                  id="toggleMenuBarIcon"
+                  role="switch"
+                  aria-checked="true"
+                  aria-label="菜单栏图标与偏航角标"
+                >
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <div class="setting-label">macOS 原生偏航通知</div>
+                  <div class="setting-desc">检测到偏航时通过 <span class="mono-inline">UNUserNotificationCenter</span> 推送，点击直达对应会话</div>
+                </div>
+                <button
+                  type="button"
+                  class="switch-btn"
+                  id="toggleNativeAlerts"
+                  role="switch"
+                  aria-checked="true"
+                  aria-label="macOS 原生偏航通知"
+                >
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+
+              <div class="setting-row setting-row-compact">
+                <span class="setting-label">全局唤起快捷键</span>
+                <div class="hotkey-group">
+                  <kbd class="kbd">⌘</kbd>
+                  <kbd class="kbd">⇧</kbd>
+                  <kbd class="kbd">H</kbd>
+                  <span class="setting-desc-inline">唤起 / 隐藏检查器</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2: Watched Hosts & Session Sync -->
+            <div class="settings-card settings-card-grow">
+              <div class="card-header">
+                <h2 class="card-title">宿主集成与会话同步</h2>
+                <span class="card-subtitle">Watched Hosts &amp; Session Sync</span>
+              </div>
+
+              <div class="host-row">
+                <div class="host-meta">
+                  <span class="host-name">Codex CLI Observer</span>
+                  <span class="host-detail" id="codexHostDetail">监听本地会话记录</span>
+                </div>
+                <div class="host-right">
+                  <span class="host-status" id="codexHostStatus" data-active="false">
+                    <span class="mini-dot"></span>
+                    <span id="codexHostStatusText">未连接</span>
+                  </span>
+                  <button type="button" class="btn btn-xs" id="connectCodexBtn">连接 Codex</button>
+                </div>
+              </div>
+
+              <div class="host-row">
+                <div class="host-meta">
+                  <span class="host-name">Claude Code Hooks</span>
+                  <span class="host-detail" id="claudeHostDetail">UserPromptSubmit / Stop 钩子</span>
+                </div>
+                <div class="host-right">
+                  <span class="host-status" id="claudeHostStatus" data-active="false">
+                    <span class="mini-dot"></span>
+                    <span id="claudeHostStatusText">待安装</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="host-row">
+                <div class="host-meta">
+                  <span class="host-name">MCP Server</span>
+                  <span class="host-detail">本地跨进程桥接与工具服务</span>
+                </div>
+                <div class="host-right">
+                  <span class="host-status mono-status" id="mcpHostStatus" data-active="true">
+                    <span class="mini-dot"></span>
+                    <span id="mcpHostStatusText">Listening on 127.0.0.1:4317</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="host-row host-row-project">
+                <div class="host-meta">
+                  <span class="host-name">当前观察项目</span>
+                  <span class="host-detail mono-inline" id="projectPathLabel">—</span>
+                </div>
+                <button type="button" class="btn btn-xs" id="chooseProjectBtn">切换项目</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Analyzer & Model Configuration -->
+          <div class="settings-col">
+            <form class="settings-card settings-card-full" id="analyzerForm">
+              <div class="card-header">
+                <h2 class="card-title">分析器与模型配置</h2>
+                <span class="card-subtitle">Analyzer &amp; Model Configuration</span>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">Provider Preset</label>
+                <div class="preset-segment" id="presetSegment" role="group" aria-label="模型预设">
+                  <button type="button" class="preset-btn is-active" data-preset="openai">OpenAI Compatible</button>
+                  <button type="button" class="preset-btn" data-preset="deepseek">DeepSeek</button>
+                  <button type="button" class="preset-btn" data-preset="host-assisted">Host-Assisted</button>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="baseUrlInput">Base URL</label>
+                <input
+                  id="baseUrlInput"
+                  class="field-input mono-input"
+                  type="url"
+                  value="https://api.openai.com/v1"
+                  placeholder="https://api.openai.com/v1"
+                  autocomplete="off"
+                >
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="modelNameInput">Model Name</label>
+                <input
+                  id="modelNameInput"
+                  class="field-input mono-input"
+                  type="text"
+                  value="gpt-4.1-mini"
+                  placeholder="gpt-4.1-mini"
+                  autocomplete="off"
+                >
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="apiKeyInput">API Key</label>
+                <div class="key-input-row">
+                  <input
+                    id="apiKeyInput"
+                    class="field-input mono-input"
+                    type="password"
+                    placeholder="填写密钥（仅保存在本机钥匙串或环境变量）"
+                    autocomplete="off"
+                  >
+                  <button type="submit" class="btn btn-secondary" id="saveConfigBtn">保存配置</button>
+                </div>
+                <span class="field-hint" id="keyStorageHint">密钥仅保存在本机，不上传第三方。</span>
+              </div>
+
+              <div class="card-footer">
+                <span class="connection-status" id="connectionStatus" data-tone="muted">就绪，可测试接口连通性</span>
+                <button type="button" class="btn btn-secondary" id="testConnectionBtn">
+                  <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M9 1.5L3.5 9h4L7 14.5 12.5 7h-4L9 1.5z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+                  </svg>
+                  <span>测试连接</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <footer class="settings-footer">
+          <span>所有配置保存在项目本地 <span class="mono-inline">.hoop/</span> 目录 · 零外部运行时依赖</span>
+          <span class="mono-meta">Hoop v0.2.0-beta.1</span>
+        </footer>
+      </section>
+
+      <!-- Toast Feedback -->
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+  </div>
+
+  <script type="module" src="/inspector.js"></script>
+</body>
+</html>
